@@ -1,17 +1,17 @@
-cask_args appdir: '/Applications'
+# Core formulae, all from homebrew-core: no third-party tap is trusted for
+# the core pass. shellcheck and gitleaks are here because the test suites
+# treat their absence as a failure. Applications, and tart with its tap,
+# live in Brewfile.apps. Run through homebrew/install.sh.
 
-brew ‘ack’
-brew ‘coreutils’
-brew ‘grc’
-brew ‘imagemagick’
-brew ‘the_silver_searcher’
-brew ‘vim’
-
-cask ‘1password’
-cask ‘dropbox’
-cask ‘flux’
-cask ‘google-chrome’
-cask ‘iterm2’
-cask ‘spotify’
-cask ‘vagrant’
-cask ‘virtualbox’
+brew "ack"
+brew "coreutils"
+brew "fd"
+brew "git"
+brew "gitleaks"
+brew "grc"
+brew "jq"
+brew "neovim"
+brew "pygments"
+brew "ripgrep"
+brew "shellcheck"
+brew "tmux"

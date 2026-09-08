@@ -1,0 +1,26 @@
+# Applications, macOS only. Installed by `homebrew/install.sh --apps` with
+# --no-upgrade, so a dotfiles run never upgrades an installed application.
+# The OS.mac? guard makes a Linux `brew bundle` ignore this file.
+#
+# tart, the macOS VM runner for script/test vm, lives here rather than in
+# the core Brewfile because it comes from a third-party tap, and trusting
+# that tap (homebrew/install.sh does it for the taps this file names) should
+# be part of the optional pass, not of core setup.
+tap "openai/tools"
+
+if OS.mac?
+  cask_args appdir: "/Applications"
+
+  brew "openai/tools/tart"
+
+  cask "1password"
+  cask "codex"
+  cask "cursor"
+  cask "docker-desktop"
+  cask "dropbox"
+  cask "ghostty"
+  cask "google-chrome"
+  cask "rectangle"
+  cask "spotify"
+  cask "visual-studio-code"
+end
