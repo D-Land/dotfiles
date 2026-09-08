@@ -1,0 +1,39 @@
+# ~/.localrc -- machine-local settings that never go in the repository.
+#
+# Copy this file to ~/.localrc and edit it before running script/bootstrap:
+#
+#     cp .localrc.template ~/.localrc
+#
+# This file is sourced by BOTH bash (script/bootstrap) and zsh (~/.zshrc), so
+# it must stay POSIX: plain VAR=value assignments and export lines only. No
+# arrays, no functions, no zsh-only syntax.
+
+# Git identity. Bootstrap writes these to ~/.gitconfig.local. The values below
+# are placeholders and bootstrap refuses to run until they are replaced.
+GIT_AUTHORNAME="Your Name"
+GIT_AUTHOREMAIL="you@example.com"
+export GIT_AUTHORNAME GIT_AUTHOREMAIL
+
+# Git credential helper. Defaults to osxkeychain on macOS and cache elsewhere.
+# GIT_CREDENTIAL_HELPER="osxkeychain"
+# export GIT_CREDENTIAL_HELPER
+
+# Projects root, used by `c <tab>`. Leave this commented out to keep the
+# ~/code default; an uncommented value overrides it on every machine that
+# sources this file.
+# PROJECTS="$HOME/code"
+# export PROJECTS
+
+# Bootstrap knobs may live here too. Bootstrap exports whichever of these the
+# file sets, but the zshrc sources this file without exporting, so write them
+# with export for a bin/dot run from your shell to see them as well.
+# NONINTERACTIVE=1 makes every run of this machine unattended;
+# DOTFILES_INSTALL_APPS=0 skips the applications Brewfile and may be changed
+# here even for an unattended run. NONINTERACTIVE cannot turn a run started
+# with NONINTERACTIVE=1 interactive, and DOTFILES_ROOT set here is ignored.
+# export NONINTERACTIVE=1
+# export DOTFILES_INSTALL_APPS=0
+
+# Tokens and other secrets belong here, not in the repository.
+# GITHUB_TOKEN=
+# export GITHUB_TOKEN
