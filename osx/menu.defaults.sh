@@ -1,9 +1,7 @@
-# Sets reasonable OS X defaults.
+# shellcheck shell=bash
+# Menu bar settings. Sourced by osx/set-defaults.sh, which provides `apply`.
 
-# Show battery life percentage
-defaults write com.apple.menuextra.battery ShowPercent -string YES
-
-# Setup system menubar icons
-defaults write com.apple.systemuiserver menuExtras -array "/System/Library/CoreServices/Menu Extras/Bluetooth.menu" "/System/Library/CoreServices/Menu Extras/Volume.menu" "/System/Library/CoreServices/Menu Extras/AirPort.menu" "/System/Library/CoreServices/Menu Extras/Battery.menu" "/System/Library/CoreServices/Menu Extras/Clock.menu"
-
-killall SystemUIServer
+# Show battery life percentage: the Control Center key current macOS reads,
+# plus the legacy menu-extra key for good measure.
+apply defaults write com.apple.controlcenter BatteryShowPercentage -bool true
+apply defaults write com.apple.menuextra.battery ShowPercent -string YES
