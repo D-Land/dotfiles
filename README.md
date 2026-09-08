@@ -1,88 +1,282 @@
-# holman does dotfiles
+# dotfiles
 
-## dotfiles
+Shell, Git, editor and terminal configuration for one person, in the
+[Holman topical layout](https://github.com/holman/dotfiles): every directory
+is a topic, `*.zsh` files in a topic are loaded by the shell, `*.symlink`
+files are linked into `$HOME`, and `install.sh` files are run by `bin/dot`.
 
-Your dotfiles are how you personalize your system. These are mine.
+Supported: macOS Tahoe on Apple Silicon (primary) and Ubuntu 24.04
+(secondary, headless).
 
-I was a little tired of having long alias files and everything strewn about
-(which is extremely common on other dotfiles projects, too). That led to this
-project being much more topic-centric. I realized I could split a lot of things
-up into the main areas I used (Ruby, git, system libraries, and so on), so I
-structured the project accordingly.
+## Install on a fresh Mac
 
-If you're interested in the philosophy behind why projects like these are
-awesome, you might want to [read my post on the
-subject](http://zachholman.com/2010/08/dotfiles-are-meant-to-be-forked/).
+Run bootstrap as your normal administrator account, not with `sudo`; it
+asks for your password when an installer needs it.
 
-## install
+1. Install the Command Line Tools, which provide Git. The command returns
+   before the installer finishes, so wait for it:
 
-Run this:
+   ```sh
+   xcode-select --install
+   ```
+
+2. Clone into the directory where the checkout will stay; the dotfile links
+   point into it. Clone rather than downloading the ZIP so `git pull` works
+   later:
+
+   ```sh
+   git clone https://github.com/D-Land/dotfiles.git ~/code/dotfiles
+   cd ~/code/dotfiles
+   ```
+
+3. Create `~/.localrc` from the template if you do not have one, then fill
+   in your Git identity:
+
+   ```sh
+   [ -e ~/.localrc ] || cp .localrc.template ~/.localrc
+   ```
+
+   `~/.localrc` is sourced by both bash (bootstrap) and zsh (your shell), so
+   it must stay POSIX: plain `VAR=value` and `export` lines only. Bootstrap
+   refuses to run while the template's placeholder identity is in place.
+
+4. Run bootstrap with the system Bash:
+
+   ```sh
+   /bin/bash script/bootstrap
+   ```
+
+   It installs Homebrew and the core tools, configures your Git identity
+   and login shell, links the dotfiles, installs the applications in
+   [homebrew/Brewfile.apps](homebrew/Brewfile.apps), and applies the macOS
+   settings, including rebuilding the Dock. `export DOTFILES_INSTALL_APPS=0`
+   in `~/.localrc` skips the applications. See
+   [what gets installed](#what-gets-installed) for the rest.
+
+   At a dotfile conflict, `b` backs up the existing file and `B` backs up
+   every remaining one; an empty answer skips the link, and overwrite
+   deletes the old file.
+
+   Bootstrap ends with **All installed.** If it reports a failure or
+   warnings, fix what it named and use its retry command. Rerunning
+   bootstrap is supported, but can upgrade core packages and reapplies the
+   macOS settings. It also reinstalls Command Line Tools that a macOS
+   upgrade invalidated.
+
+5. Open a new terminal and check the result:
+
+   ```sh
+   echo "$DOTFILES_ROOT"
+   git config --global --includes user.name
+   git config --global --includes user.email
+   command -v brew nvim
+   ```
+
+   Then finish the sign-ins and permissions under
+   [After installing](#after-installing).
+
+## Install on Ubuntu 24.04
+
+Install Git (`sudo apt-get install -y git`), then clone, create `~/.localrc`
+and run `/bin/bash script/bootstrap` as above. Bootstrap needs root or sudo
+to install packages. Interactive bootstrap installs zsh and can change your
+login shell; for an unattended run, install zsh and make it your login
+shell first, because bootstrap refuses to change it under
+`NONINTERACTIVE=1`.
+
+## Interactive and unattended runs
+
+Interactively, bootstrap prompts for a missing Git identity and asks how to
+resolve a symlink conflict (skip, overwrite, backup, each with an "all"
+form; empty input skips).
+
+Set `NONINTERACTIVE=1` for unattended runs over SSH or in a container.
+Bootstrap does not prompt, change the login shell, launch the Command Line
+Tools installation dialog, or restart Safari. It checks that the login
+shell is zsh before installing Linux packages. Supply missing Git identity
+fields through `GIT_AUTHORNAME` and `GIT_AUTHOREMAIL` in the environment or
+`~/.localrc`; a valid `~/.gitconfig.local` already supplies them.
+
+Package installation and Command Line Tools require root or passwordless
+sudo. A first Homebrew install and the optional applications pass require
+passwordless sudo as a regular user. Applications are skipped unless
+`DOTFILES_INSTALL_APPS=1`.
+
+Conflicting `*.symlink` destinations, such as `~/.zshrc`, stop an unattended
+run. The Neovim, Ghostty and `~/.local/bin` link installers instead back up
+conflicts automatically. macOS defaults still run, and Dock, Finder and
+SystemUIServer are restarted if running.
+
+`~/.localrc` may set the variables below; bootstrap exports whatever it
+sets. It cannot change `DOTFILES_ROOT`, which every script derives from its
+own location, and it cannot turn a bootstrap run started with
+`NONINTERACTIVE=1` back into an interactive one. Use `export` for settings
+that `bin/dot` should inherit from a new zsh session; `bin/dot` does not
+source `~/.localrc` itself.
+
+| Variable | Meaning |
+| --- | --- |
+| `NONINTERACTIVE` | `1` never prompts; `0` or unset is interactive; anything else is refused. |
+| `GIT_AUTHORNAME`, `GIT_AUTHOREMAIL` | Git identity. |
+| `GIT_CREDENTIAL_HELPER` | Override the default helper (`osxkeychain` on macOS, `cache` elsewhere). |
+| `DOTFILES_INSTALL_APPS` | `0` or `1`; whether `bin/dot` installs the applications Brewfile. Default `1`, or `0` under `NONINTERACTIVE`. |
+| `DOTFILES_SAFARI_RESTART` | `prompt` (default), `always` or `never`; whether the defaults step restarts Safari. Never under `NONINTERACTIVE`. |
+| `GMB_PREFIX` | Pattern used by `gmb` to filter branch names, default `dl/`. |
+| `PROJECTS` | Projects root for `c <tab>`, default `~/code`. |
+| `NO_COLOR` | Suppress colour in the log output. |
+| `CLT_TIMEOUT` | Seconds bootstrap polls for usable Command Line Tools after the install command returns, default 1800. Does not limit the download command. |
+| `VM_TIMEOUT` | Watchdog for the Tart VM test run, including the manual inspection pause, in seconds; default 5400. Does not apply to `vm-base`. |
+
+`script/bootstrap` and `bin/dot` return 0 on completion, 1 when a required
+step fails and stops the run, and 2 when core work completes with optional
+failures. The applications pass is optional to `bin/dot`; running
+`homebrew/install.sh --apps` directly returns 1 on failure. Non-Safari
+defaults failures produce status 2 after the remaining settings are tried.
+Safari failures are reported but do not change the exit status. The test
+runner treats any failed assertion or nonzero VM bootstrap status as a
+test failure, including status 2.
+
+## What gets installed
+
+**Core packages** are listed in [homebrew/Brewfile](homebrew/Brewfile) for
+macOS and `UBUNTU_PACKAGES` in [linux/install.sh](linux/install.sh) for Ubuntu.
+The macOS core pass runs `brew update` and `brew bundle`, which can upgrade
+formulae. Ubuntu links `fdfind` as `fd` under `~/.local/bin` unless `fd` is
+already on PATH. Gitleaks must be installed separately on Ubuntu to run
+`script/test secrets` or `all`.
+
+**Neovim on Ubuntu** comes from the GitHub release tarball into
+`~/.local/nvim`; the installer requires version 0.11.2 or later. An adequate
+`nvim` already on PATH or at `~/.local/bin/nvim` is left alone.
+
+**Applications**, macOS only, are listed in
+[homebrew/Brewfile.apps](homebrew/Brewfile.apps). The apps pass trusts its
+named taps and uses `--no-upgrade` to preserve installed application versions.
+On Apple Silicon it also installs Rosetta 2 for Docker Desktop. Retry with
+`homebrew/install.sh --apps`.
+
+Two things arrive over HTTPS without an independent checksum and are then
+run: the Homebrew installer at `HEAD` and, on Ubuntu, the latest Neovim
+release. If that is not acceptable on a machine, install them by hand
+first; bootstrap skips the Homebrew installer when brew is present and
+skips the Neovim download when the existing binary meets its minimum version.
+
+**macOS settings** are reapplied on every run of `bin/dot`. The Dock is
+rebuilt from scratch each time from the applications `osx/dock.defaults.sh`
+names and finds installed, so add a tile there rather than by hand. Desktop
+widgets are hidden in the normal layout and in Stage Manager. When Rectangle
+is installed, its launch-on-login preference is turned on; Rectangle
+registers the login item itself the first time it runs. Bootstrap does not
+open it or grant Accessibility. Open it once and allow access when it asks.
+
+| Script | Job |
+| --- | --- |
+| `script/bootstrap` | The first-run and re-run entrypoint above. |
+| `bin/dot` | `script/install`, then on macOS the apps pass and the defaults. Run it any time to catch up; on Ubuntu the apt set and Neovim belong to bootstrap, so rerun that for those. |
+| `script/install` | Every topic's `install.sh` in a fixed order. Skips `homebrew/install.sh` off macOS and `linux/install.sh` always. |
+| `linux/install.sh` | The Ubuntu apt set, the Neovim tarball and the `fd` link. Runs once per bootstrap invocation, after the unattended login-shell check. |
+| `homebrew/install.sh` | Homebrew itself if missing, then the core Brewfile. `--apps` runs the applications Brewfile. |
+| `osx/set-defaults.sh` | The `osx/*.defaults.sh` fragments, each setting reported on its own. Also `bin/set-defaults`. |
+
+## Git, editor and terminal
+
+`git/gitconfig.symlink` is tracked and linked to `~/.gitconfig`. It includes
+`~/.gitconfig.local`, which bootstrap writes outside the checkout with your
+name, email and credential helper (`user.name`, `user.email` and
+`credential.helper`). Bootstrap only fills in fields that are missing or
+placeholders, so editing `~/.gitconfig.local` by hand is safe.
+
+The shell defaults empty or unset `EDITOR` and `VISUAL` to `nvim`, and
+aliases `vim` to it when installed. Git separately sets `core.editor=nvim`.
+`nvim/install.sh` links `~/.config/nvim` to the `nvim/` directory here. The
+first launch downloads plugins using `nvim/lazy-lock.json`. Use `:Lazy restore`
+to align an existing installation with that lockfile, or `:Lazy update`
+to update plugins and then review and commit the lockfile changes. LazyVim
+extras are recorded under Neovim's state directory, outside the checkout.
+
+Ghostty is the terminal. `ghostty/install.sh` links
+`~/.config/ghostty/config` to `ghostty/config` on both platforms. The app
+itself is installed only by the macOS applications pass; Ubuntu gets the
+config link only.
+
+## Tests
 
 ```sh
-git clone https://github.com/holman/dotfiles.git ~/.dotfiles
-cd ~/.dotfiles
-script/bootstrap
+/bin/bash script/test lint       # shellcheck, bash 3.2 parse, file modes, zsh -n
+/bin/bash script/test unit       # isolated cases; some skip based on host state
+/bin/bash script/test validate   # repository invariants and sandboxed linking
+/bin/bash script/test secrets    # gitleaks over history and the working tree
+/bin/bash script/test all        # the four above
+/bin/bash script/test docker ubuntu   # bootstrap inside test/Dockerfile.ubuntu
+/bin/bash script/test vm         # bootstrap inside a pristine macOS VM (Tart)
+/bin/bash script/test vm --apps  # comprehensive pristine run, including applications
 ```
 
-This will symlink the appropriate files in `.dotfiles` to your home directory.
-Everything is configured and tweaked within `~/.dotfiles`.
+Run these commands from the checkout you want to test. Prerequisites:
+shellcheck for lint, gitleaks for secrets, and zsh for shell checks (skipped
+if absent). Brewfile parsing is skipped when brew is absent. Docker needs
+a running Docker Desktop or Linux daemon. Tart needs an Apple Silicon Mac;
+the runner checks for macOS 13 or later. Budget storage for the image
+(roughly 25 GB on first download), guest installs and any retained VMs.
+There is no hosted CI.
 
-The main file you'll want to change right off the bat is `zsh/zshrc.symlink`,
-which sets up a few paths that'll be different on your particular machine.
+On macOS use `/bin/bash` to exercise Bash 3.2; `/bin/bash` on Ubuntu is
+newer. Check the skipped count as well as the exit status. `all` runs lint,
+unit, validate and secrets only; run Docker and VM tests separately. The
+container and VM receive the current working tree, including uncommitted
+edits, excluding the paths in `.dockerignore`.
 
-`dot` is a simple script that installs some dependencies, sets sane OS X
-defaults, and so on. Tweak this script, and occasionally run `dot` from
-time to time to keep your environment fresh and up-to-date. You can find
-this script in `bin/`.
+The Ubuntu container also runs lint and the unit suite using Ubuntu's Bash,
+so differences from macOS Bash 3.2 are covered by the Docker command.
 
-## topical
+See [the VM test guide](test/README.md) for pristine and reusable-base runs,
+applications, GUI inspection, and retaining or cleaning up a test VM.
 
-Everything's built around topic areas. If you're adding a new area to your
-forked dotfiles — say, "Java" — you can simply add a `java` directory and put
-files in there. Anything with an extension of `.zsh` will get automatically
-included into your shell. Anything with an extension of `.symlink` will get
-symlinked without extension into `$HOME` when you run `script/bootstrap`.
+`script/test secrets` runs gitleaks over the full history and the working
+tree with `.gitleaks.toml`. History is never rewritten to satisfy the
+scanner.
 
-## what's inside
+## After installing
 
-A lot of stuff. Seriously, a lot of stuff. Check them out in the file browser
-above and see what components may mesh up with you.
-[Fork it](https://github.com/holman/dotfiles/fork), remove what you don't
-use, and build on what you do use.
+- Sign in to 1Password, Dropbox and the other applications by hand.
+- Open Rectangle and grant Accessibility when prompted; that first launch
+  also registers it to start at login.
+- Open `nvim` once and let its plugins install, then run `:checkhealth`.
+- Authenticate when Git prompts on the first HTTPS push. macOS uses
+  `osxkeychain`; Ubuntu defaults to the temporary in-memory `cache` helper.
+- If the login shell ever ends up broken, recover with
+  `chsh -s /bin/bash`. If `~/.zshrc` ever points at a checkout that moved,
+  `rm ~/.zshrc` and rerun bootstrap.
 
-## components
+To update later, pull and rerun bootstrap from the checkout:
 
-There's a few special files in the hierarchy.
+```sh
+cd ~/code/dotfiles && git pull --ff-only && /bin/bash script/bootstrap
+```
 
-- **bin/**: Anything in `bin/` will get added to your `$PATH` and be made
-  available everywhere.
-- **topic/\*.zsh**: Any files ending in `.zsh` get loaded into your
-  environment.
-- **topic/path.zsh**: Any file named `path.zsh` is loaded first and is
-  expected to setup `$PATH` or similar.
-- **topic/completion.zsh**: Any file named `completion.zsh` is loaded
-  last and is expected to setup autocomplete.
-- **topic/\*.symlink**: Any files ending in `*.symlink` get symlinked into
-  your `$HOME`. This is so you can keep all of those versioned in your dotfiles
-  but still keep those autoloaded files in your home directory. These get
-  symlinked in when you run `script/bootstrap`.
+## Components
 
-## bugs
+- **bin/**: on `PATH` everywhere.
+- **topic/\*.zsh**: loaded into the shell; `path.zsh` files first,
+  `completion.zsh` files last, after `compinit`.
+- **topic/\*.symlink**: linked into `$HOME` without the extension.
+- **topic/install.sh**: run by `script/install`, mode 0755.
 
-I want this to work for everyone; that means when you clone it down it should
-work for you even though you may not have some things installed, for example. That
-said, I do use this as *my* dotfiles, so there's a good chance I may break
-something if I forget to make a check for a dependency.
+## Conventions
 
-If you're brand-new to the project and run into any blockers, please
-[open an issue](https://github.com/holman/dotfiles/issues) on this repository
-and I'd love to get it fixed for you!
+- Bash scripts run under bash 3.2 and use `name () {` and `[ ]`.
+  Scripts intended to be sourced for their functions guard execution with
+  `BASH_SOURCE`. Bootstrap and the installers that use the shared exit
+  backstop arm it when executed. Small commands and test drivers can run
+  directly at the top level.
+- zsh files use `name() {` and `[[ ]]`, and single-quoted aliases unless
+  the body needs expansion or contains a single quote.
+- Every `shellcheck disable` carries a reason.
+- Tests record results only through the `assert_*` helpers; `t_pass` and
+  `t_fail` are for checks that print extra diagnostic lines, `t_skip` for
+  skips. One unit file per component.
 
-## thanks
+## Thanks
 
-I forked [Ryan Bates](http://github.com/ryanb)' excellent
-[dotfiles](http://github.com/ryanb/dotfiles) for a couple years before the
-weight of my changes and tweaks inspired me to finally roll my own. But Ryan's
-dotfiles were an easy way to get into bash customization, and then to jump ship
-to zsh a bit later. A decent amount of the code in these dotfiles stem or are
-inspired from Ryan's original project.
+Forked long ago from [Zach Holman's dotfiles](https://github.com/holman/dotfiles),
+which in turn credit [Ryan Bates](https://github.com/ryanb/dotfiles).
