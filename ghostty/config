@@ -1,0 +1,19 @@
+# Ghostty configuration, linked to ~/.config/ghostty/config by
+# ghostty/install.sh on macOS and Linux. Reload with cmd+shift+, (macOS) or
+# ctrl+shift+, (Linux). Full reference: `ghostty +show-config --default --docs`.
+
+font-size = 13
+theme = Monokai Soda
+
+# Let the shell handle cwd, prompt marks and the like.
+shell-integration = detect
+shell-integration-features = cursor,sudo,title
+
+# Option acts as Alt so Meta keybindings in the shell and Neovim work.
+macos-option-as-alt = true
+
+window-padding-x = 8
+window-padding-y = 6
+scrollback-limit = 100000
+copy-on-select = clipboard
+mouse-hide-while-typing = true
