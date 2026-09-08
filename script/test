@@ -1,0 +1,437 @@
+#!/usr/bin/env bash
+#
+# script/test -- run the repository's checks.
+#
+#   script/test lint      shellcheck, zsh syntax, bash 3.2 compatibility
+#   script/test secrets   gitleaks over history and the working tree
+#   script/test unit      host-independent unit cases (test/unit/*.sh)
+#   script/test validate  repository invariants and sandboxed linking
+#   script/test docker DISTRO   bootstrap inside test/Dockerfile.DISTRO
+#   script/test vm [--from-base] [--apps] [--gui]  macOS VM via Tart (test/tart-vm.sh)
+#   script/test vm-base   build the reusable dotfiles-base VM
+#   script/test vm-interactive [...]  like vm, but pause before teardown
+#   script/test all       lint, unit, validate, secrets (docker and vm are separate)
+#
+# Runs under bash 3.2. On macOS invoke it as `/bin/bash script/test ...` so
+# a Homebrew bash on PATH cannot hide a bash 4 dependency.
+
+# shellcheck disable=SC2030,SC2031  # subshells reassign DOTFILES_ROOT to the same value
+
+DOTFILES_ROOT="$(CDPATH='' cd -- "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"; export DOTFILES_ROOT
+
+# shellcheck source=script/log.sh
+. "$DOTFILES_ROOT/script/log.sh"
+# shellcheck source=script/lib.sh
+. "$DOTFILES_ROOT/script/lib.sh"
+# shellcheck source=test/lib-assert.sh
+. "$DOTFILES_ROOT/test/lib-assert.sh"
+
+usage () {
+  sed -n '2,/^$/p' "$0" | sed 's/^# \{0,1\}//'
+  DOTFILES_EXIT_REPORTED=1
+  exit 64
+}
+
+# ---------------------------------------------------------------------------
+# File discovery
+# ---------------------------------------------------------------------------
+
+# collect_bash_files -> fills BASH_FILES with every .sh file plus the
+# extensionless entrypoints under bin/ and script/ whose shebang names sh
+# or bash. Sorted under LC_ALL=C for a stable order.
+BASH_FILES=()
+collect_bash_files () {
+  local f
+  BASH_FILES=()
+  while IFS= read -r -d '' f; do
+    case "$f" in
+      *.sh) BASH_FILES+=("$f") ;;
+      *)
+        if head -n 1 "$f" | grep -qE '^#!(/usr)?/bin/(env +)?(ba)?sh( |$)'; then
+          BASH_FILES+=("$f")
+        fi
+        ;;
+    esac
+  done < <({ find "$DOTFILES_ROOT" -type f -name '*.sh' -not -path '*/.git/*' -print0
+             find "$DOTFILES_ROOT/bin" "$DOTFILES_ROOT/script" -type f -not -name '*.*' -print0; } | LC_ALL=C sort -z -u)
+}
+
+ZSH_FILES=()
+collect_zsh_files () {
+  local f
+  ZSH_FILES=()
+  while IFS= read -r -d '' f; do
+    ZSH_FILES+=("$f")
+  done < <(find "$DOTFILES_ROOT" -type f \( -name '*.zsh' -o -name 'zshrc.symlink' \) -not -path '*/.git/*' -print0 | LC_ALL=C sort -z)
+}
+
+# rel PATH -> PATH relative to DOTFILES_ROOT, for readable output.
+rel () {
+  printf '%s\n' "${1#"$DOTFILES_ROOT"/}"
+}
+
+# ---------------------------------------------------------------------------
+# lint
+# ---------------------------------------------------------------------------
+
+lint_shellcheck () {
+  local out
+  if ! command -v shellcheck >/dev/null 2>&1; then
+    t_fail "shellcheck is not installed (brew install shellcheck / sudo apt install shellcheck)"
+    return
+  fi
+  # -x follows `# shellcheck source=` directives, resolved from the repo root.
+  if out="$(cd "$DOTFILES_ROOT" && shellcheck -x "${BASH_FILES[@]}" 2>&1)"; then
+    t_pass "shellcheck: ${#BASH_FILES[@]} files clean"
+  else
+    t_fail "shellcheck reported problems:"
+    printf '%s\n' "$out" >&2
+  fi
+}
+
+lint_zsh_syntax () {
+  local f out
+  if ! command -v zsh >/dev/null 2>&1; then
+    t_skip "zsh not installed; skipping zsh syntax checks"
+    return
+  fi
+  for f in "${ZSH_FILES[@]}"; do
+    if out="$(zsh -n "$f" 2>&1)"; then
+      t_pass "zsh -n $(rel "$f")"
+    else
+      t_fail "zsh -n $(rel "$f"):"
+      printf '%s\n' "$out" >&2
+    fi
+  done
+}
+
+# lint_bash_syntax: every bash file parses under /bin/bash, which on macOS
+# is bash 3.2.
+lint_bash_syntax () {
+  local f out bad=0 version
+  if [ ! -x /bin/bash ]; then
+    t_skip "/bin/bash not present; skipping the syntax parse"
+    return
+  fi
+  version="$(/bin/bash -c 'printf %s "$BASH_VERSION"')"
+  for f in "${BASH_FILES[@]}"; do
+    if ! out="$(/bin/bash -n "$f" 2>&1)"; then
+      bad=1
+      t_fail "/bin/bash -n $(rel "$f"):"
+      printf '%s\n' "$out" >&2
+    fi
+  done
+  if [ "$bad" -eq 0 ]; then
+    t_pass "/bin/bash $version parses all ${#BASH_FILES[@]} bash files"
+  fi
+}
+
+# file_mode PATH -> octal permission bits. GNU stat takes -c; BSD stat takes
+# -f, which on GNU means "filesystem status" and succeeds with the wrong
+# output, so GNU is detected first.
+file_mode () {
+  if stat --version >/dev/null 2>&1; then
+    stat -c '%a' "$1"
+  else
+    stat -f '%Lp' "$1"
+  fi
+}
+
+# lint_modes: every install.sh, everything under bin/, the script/
+# entrypoints and the VM and container assert scripts are 0755.
+lint_modes () {
+  local f mode bad=0
+  local -a exec_files=()
+  while IFS= read -r -d '' f; do
+    exec_files+=("$f")
+  done < <({ find "$DOTFILES_ROOT" -type f -name install.sh -not -path '*/.git/*' -print0
+             find "$DOTFILES_ROOT/bin" -type f -print0
+             find "$DOTFILES_ROOT/test" -type f \( -name 'docker-assert.sh' -o -name 'tart-*.sh' \) -print0
+             printf '%s\0' "$DOTFILES_ROOT/script/bootstrap" "$DOTFILES_ROOT/script/install" "$DOTFILES_ROOT/script/test" "$DOTFILES_ROOT/osx/set-defaults.sh"; } | LC_ALL=C sort -z)
+  for f in "${exec_files[@]}"; do
+    mode="$(file_mode "$f")"
+    if [ "$mode" != 755 ]; then
+      bad=1
+      t_fail "$(rel "$f") is mode $mode, expected 755"
+    fi
+  done
+  if [ "$bad" -eq 0 ]; then
+    t_pass "file modes: ${#exec_files[@]} executables are 755"
+  fi
+}
+
+cmd_lint () {
+  collect_bash_files
+  collect_zsh_files
+  section "lint: ${#BASH_FILES[@]} bash files, ${#ZSH_FILES[@]} zsh files"
+  lint_shellcheck
+  lint_bash_syntax
+  lint_modes
+  lint_zsh_syntax
+}
+
+# ---------------------------------------------------------------------------
+# secrets
+# ---------------------------------------------------------------------------
+
+cmd_secrets () {
+  local out config="$DOTFILES_ROOT/.gitleaks.toml"
+  section "secrets: gitleaks over history and working tree"
+  if ! command -v gitleaks >/dev/null 2>&1; then
+    t_fail "gitleaks is not installed (macOS: brew install gitleaks; Linux: a release binary from https://github.com/gitleaks/gitleaks/releases on PATH)"
+    return
+  fi
+  if [ ! -f "$config" ]; then
+    t_fail ".gitleaks.toml missing"
+    return
+  fi
+  if out="$(cd "$DOTFILES_ROOT" && gitleaks git --config "$config" --redact --no-banner --exit-code 1 . 2>&1)"; then
+    t_pass "gitleaks git: history clean"
+  else
+    t_fail "gitleaks git found leaks in history:"
+    printf '%s\n' "$out" >&2
+  fi
+  if out="$(cd "$DOTFILES_ROOT" && gitleaks dir --config "$config" --redact --no-banner --exit-code 1 . 2>&1)"; then
+    t_pass "gitleaks dir: working tree clean"
+  else
+    t_fail "gitleaks dir found leaks in the working tree:"
+    printf '%s\n' "$out" >&2
+  fi
+}
+
+# ---------------------------------------------------------------------------
+# unit
+# ---------------------------------------------------------------------------
+
+cmd_unit () {
+  local f
+  section "unit: host-independent cases"
+  for f in "$DOTFILES_ROOT"/test/unit/*.sh; do
+    # shellcheck source=/dev/null
+    . "$f"
+  done
+  run_unit_tests
+}
+
+# ---------------------------------------------------------------------------
+# validate
+# ---------------------------------------------------------------------------
+
+# Source the function-based entrypoints by relative path with a competing
+# directory on CDPATH. They must still resolve this checkout.
+validate_root_resolvers () {
+  local home file out rc
+  home="$(mktemp -d "${TMPDIR:-/tmp}/dotfiles-root.XXXXXX")"
+  for file in script/bootstrap script/install script/test bin/dot \
+              homebrew/install.sh linux/install.sh osx/set-defaults.sh; do
+    mkdir -p "$home/decoy/${file%/*}"
+    rc=0
+    # shellcheck disable=SC2016  # the probe shell expands these variables
+    out="$(
+      cd "$DOTFILES_ROOT" || exit 1
+      HOME="$home" CDPATH="$home/decoy" /bin/bash -euo pipefail -c \
+        '. "$1"; printf "%s\n" "$DOTFILES_ROOT"' root-probe "$file" 2>&1
+    )" || rc=$?
+    assert_exit "$file resolves with CDPATH set" 0 "$rc"
+    assert_eq "$file resolves the checkout, not the CDPATH directory" "$DOTFILES_ROOT" "$out"
+  done
+  rm -rf "$home"
+}
+
+# symlink_sources -> NUL-delimited absolute paths of every *.symlink source,
+# discovered the way bootstrap does it.
+symlink_sources () {
+  find -H "$DOTFILES_ROOT" -maxdepth 2 -name '*.symlink' -print0
+}
+
+validate_symlink_sources () {
+  local f n=0
+  while IFS= read -r -d '' f; do
+    n=$((n + 1))
+    if [ ! -r "$f" ]; then
+      t_fail "symlink source $(rel "$f") is not readable"
+    fi
+  done < <(symlink_sources)
+  if [ "$n" -gt 0 ]; then
+    t_pass "$n symlink sources present and readable"
+  else
+    t_fail "no *.symlink files found"
+  fi
+}
+
+# validate_sandboxed_linking: bootstrap's own install_dotfiles into a temp
+# HOME, twice; then zsh starts cleanly from it.
+validate_sandboxed_linking () {
+  local home out rc=0 f name
+  home="$(mktemp -d "${TMPDIR:-/tmp}/dotfiles-validate.XXXXXX")"
+  out="$(
+    HOME="$home"; export HOME
+    NONINTERACTIVE=1; export NONINTERACTIVE
+    # shellcheck source=script/bootstrap
+    . "$DOTFILES_ROOT/script/bootstrap"
+    # shellcheck disable=SC2119  # exercise the default with the root argument omitted
+    install_dotfiles 2>&1
+  )" || rc=$?
+  assert_exit "install_dotfiles into a temp HOME" 0 "$rc"
+  while IFS= read -r -d '' f; do
+    name="$(basename "${f%.symlink}")"
+    assert_symlink "$home/.$name" "$f"
+  done < <(symlink_sources)
+  rc=0
+  out="$(
+    HOME="$home"; export HOME
+    NONINTERACTIVE=1; export NONINTERACTIVE
+    # shellcheck source=script/bootstrap
+    . "$DOTFILES_ROOT/script/bootstrap"
+    # shellcheck disable=SC2119  # exercise the default with the root argument omitted
+    install_dotfiles 2>&1
+  )" || rc=$?
+  assert_exit "second install_dotfiles is inert" 0 "$rc"
+  assert_not_contains "second run linked nothing new" "linked " "$out"
+  assert_eq "second run made no backups" "" "$(find "$home" -maxdepth 1 -name '.*.backup.*')"
+  assert_zsh_loads "$home"
+  if command -v zsh >/dev/null 2>&1; then
+    assert_eq "zsh resolves DOTFILES_ROOT" "$DOTFILES_ROOT" "$(HOME="$home" ZDOTDIR="$home" zsh -i -c 'printf %s "$DOTFILES_ROOT"' 2>/dev/null)"
+    assert_path_component "$DOTFILES_ROOT/bin" "$(HOME="$home" ZDOTDIR="$home" zsh -i -c 'printf %s "$PATH"' 2>/dev/null)"
+  fi
+  rm -rf "$home"
+}
+
+# validate_shared_gitconfig: the tracked git/gitconfig.symlink carries no
+# identity or credential helper; those live in ~/.gitconfig.local.
+validate_shared_gitconfig () {
+  local file="$DOTFILES_ROOT/git/gitconfig.symlink" key bad=0
+  for key in user.name user.email credential.helper; do
+    if git config --file "$file" --get "$key" >/dev/null 2>&1; then
+      bad=1
+      t_fail "git/gitconfig.symlink sets $key; identity belongs in ~/.gitconfig.local"
+    fi
+  done
+  # shellcheck disable=SC2088  # the literal tilde is what the file must say
+  if [ "$(git config --file "$file" --get include.path 2>/dev/null)" = "~/.gitconfig.local" ]; then
+    [ "$bad" -eq 0 ] && t_pass "git/gitconfig.symlink carries no identity and includes ~/.gitconfig.local"
+  else
+    t_fail "git/gitconfig.symlink must include exactly ~/.gitconfig.local"
+  fi
+}
+
+# validate_brew_bundle FILE: the Brewfile parses. `brew bundle list` reads
+# the file without touching the network or the installed set.
+validate_brew_bundle () {
+  local file="$1" out name
+  name="$(rel "$file")"
+  if ! command -v brew >/dev/null 2>&1; then
+    t_skip "$name: brew not installed"
+    return
+  fi
+  if out="$(HOMEBREW_NO_AUTO_UPDATE=1 brew bundle list --all --file "$file" 2>&1)"; then
+    t_pass "$name: parses, $(printf '%s\n' "$out" | grep -c .) entries"
+  else
+    t_fail "$name: brew bundle list failed:"
+    printf '%s\n' "$out" | sed 's/^/      | /' >&2
+  fi
+}
+
+cmd_validate () {
+  section "validate: repository invariants"
+  validate_root_resolvers
+  validate_symlink_sources
+  validate_sandboxed_linking
+  validate_shared_gitconfig
+  validate_brew_bundle "$DOTFILES_ROOT/homebrew/Brewfile"
+  validate_brew_bundle "$DOTFILES_ROOT/homebrew/Brewfile.apps"
+}
+
+# ---------------------------------------------------------------------------
+# docker
+# ---------------------------------------------------------------------------
+
+# cmd_docker DISTRO: builds test/Dockerfile.DISTRO with the checkout as the
+# context and runs it. Reports only the container's exit code; the assert
+# script inside prints its own summary. Needs network access for apt and the
+# Neovim download.
+cmd_docker () {
+  local distro="${1:-}" dockerfile image rc=0
+  [ -n "$distro" ] || fail "usage: script/test docker DISTRO (e.g. ubuntu)"
+  dockerfile="$DOTFILES_ROOT/test/Dockerfile.$distro"
+  [ -f "$dockerfile" ] || fail "$dockerfile does not exist"
+  if ! command -v docker >/dev/null 2>&1; then
+    fail "docker is not installed (macOS: the docker-desktop cask; run bin/dot with DOTFILES_INSTALL_APPS=1)"
+  fi
+  if ! docker info >/dev/null 2>&1; then
+    fail "Docker is not running; start Docker Desktop (or the docker daemon) and rerun"
+  fi
+  image="dotfiles-test-$distro"
+  section "docker: building $image from $(rel "$dockerfile")"
+  docker build --file "$dockerfile" --tag "$image" "$DOTFILES_ROOT" || fail "docker build failed"
+  section "docker: running $image"
+  docker run --rm "$image" || rc=$?
+  if [ "$rc" -eq 0 ]; then
+    t_pass "container exited 0"
+  else
+    t_fail "container exited $rc"
+  fi
+}
+
+# ---------------------------------------------------------------------------
+# vm
+# ---------------------------------------------------------------------------
+
+cmd_vm () {
+  local rc=0
+  "$DOTFILES_ROOT/test/tart-vm.sh" "$@" || rc=$?
+  if [ "$rc" -eq 0 ]; then
+    t_pass "VM suite passed"
+  else
+    t_fail "VM suite failed (exit $rc)"
+  fi
+}
+
+cmd_vm_base () {
+  local rc=0
+  "$DOTFILES_ROOT/test/tart-provision.sh" || rc=$?
+  if [ "$rc" -eq 0 ]; then
+    t_pass "base VM provisioned"
+  else
+    t_fail "base VM provisioning failed (exit $rc)"
+  fi
+}
+
+# ---------------------------------------------------------------------------
+# main
+# ---------------------------------------------------------------------------
+
+main () {
+  local cmd="${1:-}"
+  [ -n "$cmd" ] || usage
+  shift
+  case "$cmd" in
+    lint)     cmd_lint ;;
+    secrets)  cmd_secrets ;;
+    unit)     cmd_unit ;;
+    validate) cmd_validate ;;
+    docker)   cmd_docker "$@" ;;
+    vm)       cmd_vm "$@" ;;
+    vm-base)  cmd_vm_base ;;
+    vm-interactive) cmd_vm --interactive "$@" ;;
+    all)
+      cmd_lint
+      cmd_unit
+      cmd_validate
+      cmd_secrets
+      ;;
+    -h|--help|help) usage ;;
+    *)
+      printf 'script/test: unknown command %s\n\n' "$cmd" >&2
+      usage
+      ;;
+  esac
+  DOTFILES_EXIT_REPORTED=1
+  t_summary "script/test $cmd"
+}
+
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then
+  set -euo pipefail
+  arm_exit_backstop
+  main "$@"
+fi
