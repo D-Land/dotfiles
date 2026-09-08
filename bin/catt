@@ -1,2 +1,11 @@
-#!/bin/sh
-pygmentize -g "$1" | cat -n
+#!/usr/bin/env bash
+#
+# catt FILE -- print FILE syntax-highlighted by Pygments with line numbers.
+
+set -euo pipefail
+
+if [ "$#" -ne 1 ]; then
+  echo "usage: catt FILE" >&2
+  exit 64
+fi
+pygmentize -g "$1" | nl -ba

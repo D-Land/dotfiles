@@ -1,21 +1,14 @@
-#!/bin/sh
+#!/usr/bin/env bash
 #
-# Quick shortcut to an editor.
+# e [PATH] -- open PATH (default: the current directory) in the editor:
+# VISUAL, then EDITOR, then nvim. This is the one place that turns an editor
+# setting into a command; e-dot in system/env.zsh goes through it.
 #
-# This means that as I travel back and forth between editors, hey, I don't have
-# to re-learn any arcane commands. Neat.
-#
-# USAGE:
-#
-#   $ e
-#   # => opens the current directory in your editor
-#
-#   $ e .
-#   $ e /usr/local
-#   # => opens the specified directory in your editor
+# The setting may hold a command with arguments ("code -w"), so it is
+# word-split on purpose; the path is passed as one argument.
 
-if [ "$1" = "" ] ; then
-  exec $EDITOR .
-else
-  exec $EDITOR "$1"
-fi
+set -euo pipefail
+
+editor="${VISUAL:-${EDITOR:-nvim}}"
+target="${1:-.}"
+exec $editor "$target"

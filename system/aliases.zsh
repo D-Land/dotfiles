@@ -1,13 +1,12 @@
-# grc overides for ls
-#   Made possible through contributions from generous benefactors like
-#   `brew install coreutils`
-if $(gls &>/dev/null)
-then
-  alias ls="gls -F --color"
-  alias ll="gls -lAh --color"
-  alias l="gls -A -1 --color"
+# GNU ls from coreutils (`brew install coreutils` on macOS) when present.
+if (( $+commands[gls] )); then
+  alias ls='gls -F --color'
+  alias ll='gls -lAh --color'
+  alias l='gls -A -1 --color'
   alias la='gls -A --color'
 fi
 
-alias grep="grep --color"
-alias cat="cat -n"
+alias grep='grep --color'
+
+# Numbered output on request.
+alias catn='cat -n'
