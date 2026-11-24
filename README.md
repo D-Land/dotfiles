@@ -38,7 +38,9 @@ asks for your password when an installer needs it.
 
    `~/.localrc` is sourced by both bash (bootstrap) and zsh (your shell), so
    it must stay POSIX: plain `VAR=value` and `export` lines only. Bootstrap
-   refuses to run while the template's placeholder identity is in place.
+   never writes the template's placeholder identity: an interactive run
+   asks for the real values, and an unattended run stops at the Git step
+   unless `~/.gitconfig.local` already holds them.
 
 4. Run bootstrap with the system Bash:
 

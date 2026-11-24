@@ -235,7 +235,7 @@ ensure_clt () {
 }
 
 # ---------------------------------------------------------------------------
-# Git configuration (steps 6 and 7)
+# Git configuration
 #
 # The shared config is tracked as git/gitconfig.symlink and linked to
 # ~/.gitconfig. Identity and credential helper are written to
@@ -289,8 +289,8 @@ gitconfig_validate () {
   return 0
 }
 
-# setup_gitconfig -> steps 6 and 7. Prompts for missing values only when
-# interactive, repairs the file, then validates.
+# setup_gitconfig -> prompts for missing values only when interactive,
+# repairs the file, then validates.
 setup_gitconfig () {
   local file="$HOME/.gitconfig.local" name email helper
   info "git config"

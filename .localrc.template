@@ -9,7 +9,9 @@
 # arrays, no functions, no zsh-only syntax.
 
 # Git identity. Bootstrap writes these to ~/.gitconfig.local. The values below
-# are placeholders and bootstrap refuses to run until they are replaced.
+# are placeholders, which bootstrap never writes: an interactive run asks for
+# the real ones, and an unattended run stops until they are replaced or
+# ~/.gitconfig.local already holds an identity.
 GIT_AUTHORNAME="Your Name"
 GIT_AUTHOREMAIL="you@example.com"
 export GIT_AUTHORNAME GIT_AUTHOREMAIL

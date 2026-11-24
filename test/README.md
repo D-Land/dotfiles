@@ -5,8 +5,9 @@ in over ssh into a directory whose path contains a space, runs bootstrap
 unattended (so it installs the Command Line Tools and Homebrew itself),
 runs `test/tart-assert.sh` inside the VM, and deletes the test VM afterwards.
 The assertions run bootstrap a second time and compare links, package names,
-Git identity file timestamps and login-agent timestamps. This does not prove
-that nothing changed: core packages may upgrade and defaults are reapplied.
+and the timestamps of the Git identity file and Rectangle's preferences
+file. This does not prove that nothing changed: core packages may upgrade
+and defaults are reapplied.
 The cached source image and any `dotfiles-base` VM remain on the host. Flags:
 
 | Flag | Effect |
