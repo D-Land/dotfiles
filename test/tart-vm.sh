@@ -29,7 +29,7 @@ DOTFILES_ROOT="$(CDPATH='' cd -- "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 . "$DOTFILES_ROOT/script/lib.sh"
 
 # Internal constants, deliberately not knobs.
-VM_IMAGE="ghcr.io/cirruslabs/macos-tahoe-vanilla:latest"
+VM_IMAGE="ghcr.io/cirruslabs/macos-golden-gate-vanilla:latest"
 VM_BASE="dotfiles-base"
 VM_USER="admin"
 VM_PASSWORD="admin"

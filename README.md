@@ -5,7 +5,7 @@ Shell, Git, editor and terminal configuration for one person, in the
 is a topic, `*.zsh` files in a topic are loaded by the shell, `*.symlink`
 files are linked into `$HOME`, and `install.sh` files are run by `bin/dot`.
 
-Supported: macOS Tahoe on Apple Silicon (primary) and Ubuntu 24.04
+Supported: macOS 27 Golden Gate on Apple Silicon (primary) and Ubuntu 24.04
 (secondary, headless).
 
 ## Install on a fresh Mac

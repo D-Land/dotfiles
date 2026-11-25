@@ -48,8 +48,9 @@ apply defaults write com.apple.dock mru-spaces -bool false
 
 ## Desktop widgets
 # No widgets on the desktop, in the normal layout or in Stage Manager. These
-# are the keys System Settings > Desktop & Dock > Widgets writes on Tahoe
-# (verified by toggling it in a VM and reading the domain back); the widgets
-# you have placed stay stored and come back if the toggle is turned on again.
+# are the keys System Settings > Desktop & Dock > Widgets writes (verified on
+# macOS 26 by toggling it in a VM and reading the domain back; macOS 27's
+# system frameworks still define both keys); the widgets you have placed stay
+# stored and come back if the toggle is turned on again.
 apply defaults write com.apple.WindowManager StandardHideWidgets -bool true
 apply defaults write com.apple.WindowManager StageManagerHideWidgets -bool true
