@@ -29,7 +29,9 @@ printf '\n=== assertions after bootstrap ===\n'
 assert_runs "xcode-select -p" xcode-select -p
 assert_command brew
 assert_symlink "$HOME/.zshrc" "$DOTFILES_ROOT/zsh/zshrc.symlink"
-assert_symlink "$HOME/.gitconfig" "$DOTFILES_ROOT/git/gitconfig.symlink"
+assert_not_symlink "$HOME/.gitconfig"
+assert_symlink "$HOME/.gitconfig.shared" "$DOTFILES_ROOT/git/gitconfig.shared.symlink"
+assert_eq "global Git reads included email" "$GIT_AUTHOREMAIL" "$(git config --global --includes user.email)"
 assert_symlink "$HOME/.gitignore" "$DOTFILES_ROOT/git/gitignore.symlink"
 assert_symlink "$HOME/.config/nvim" "$DOTFILES_ROOT/nvim"
 assert_symlink "$HOME/.config/ghostty/config" "$DOTFILES_ROOT/ghostty/config"

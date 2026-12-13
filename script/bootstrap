@@ -237,9 +237,9 @@ ensure_clt () {
 # ---------------------------------------------------------------------------
 # Git configuration
 #
-# The shared config is tracked as git/gitconfig.symlink and linked to
-# ~/.gitconfig. Identity and credential helper are written to
-# ~/.gitconfig.local, outside the checkout, with `git config --file`.
+# ~/.gitconfig stays a regular file for writes by git config --global.
+# It includes ~/.gitconfig.shared (the managed link), which in turn
+# includes ~/.gitconfig.local for the initial identity and helper.
 # ---------------------------------------------------------------------------
 
 gitconfig_default_helper () {
@@ -293,7 +293,14 @@ gitconfig_validate () {
 # repairs the file, then validates.
 setup_gitconfig () {
   local file="$HOME/.gitconfig.local" name email helper
+  local legacy="$DOTFILES_ROOT/git/gitconfig.symlink"
   info "git config"
+  # Master generated an ignored personal config. Recover its identity before
+  # prompting, leaving the original intact for any other custom settings.
+  if links_to "$HOME/.gitconfig" "$legacy" && [ -f "$legacy" ]; then
+    gitconfig_repair "$file" "$(gitconfig_get "$legacy" user.name)" \
+      "$(gitconfig_get "$legacy" user.email)" "$(gitconfig_get "$legacy" credential.helper)"
+  fi
   name="${GIT_AUTHORNAME:-}"
   email="${GIT_AUTHOREMAIL:-}"
   helper="${GIT_CREDENTIAL_HELPER:-$(gitconfig_default_helper)}"
@@ -360,7 +367,8 @@ link_action () {
   done
 }
 
-link_file () {
+# Resolve conflicts for both symlink destinations and the Git include file.
+prepare_destination () {
   local src="$1" dst="$2" backup
   link_action "$dst" "$src"
   case "$LINK_ACTION" in
@@ -378,8 +386,42 @@ link_file () {
       success "moved $dst to $backup"
       ;;
   esac
+}
+
+link_file () {
+  local src="$1" dst="$2"
+  prepare_destination "$src" "$dst"
+  if [ "$LINK_ACTION" = skip ]; then return 0; fi
   ln -s -- "$src" "$dst" || fail "could not link $src to $dst"
   success "linked $src to $dst"
+}
+
+install_gitconfig () {
+  local dst="$HOME/.gitconfig" shared="$DOTFILES_ROOT/git/gitconfig.shared.symlink" tmp
+  # shellcheck disable=SC2088  # Git expands this path on each machine
+  local include='~/.gitconfig.shared'
+  if ! links_to "$HOME/.gitconfig.shared" "$shared"; then
+    warn "shared Git settings were skipped; leaving $dst alone"
+    return 0
+  fi
+  if [ -f "$dst" ] && [ ! -L "$dst" ] &&
+      git config --file "$dst" --get-all include.path | grep -Fx "$include" >/dev/null; then
+    return 0
+  fi
+  # Replace only the old managed link automatically, including a dangling
+  # link from an earlier version of this branch. Never write through it.
+  if links_to "$dst" "$DOTFILES_ROOT/git/gitconfig.symlink"; then
+    info "migrating $dst; any previous git/gitconfig.symlink stays in place"
+  else
+    prepare_destination "$shared" "$dst"
+    if [ "$LINK_ACTION" = skip ]; then return 0; fi
+  fi
+  tmp="$(mktemp "$dst.XXXXXX")" || fail "could not stage $dst"
+  if ! git config --file "$tmp" include.path "$include" || ! mv -f -- "$tmp" "$dst"; then
+    rm -f -- "$tmp"
+    fail "could not install $dst"
+  fi
+  success "configured $dst to include $include"
 }
 
 # install_dotfiles [ROOT] -> every *.symlink at depth 2 under ROOT becomes
@@ -391,7 +433,7 @@ install_dotfiles () {
   info "installing dotfiles"
   while IFS= read -r -d '' src; do
     sources+=("$src")
-  done < <(find -H "$root" -maxdepth 2 -name '*.symlink' -print0 | LC_ALL=C sort -z)
+  done < <(find -H "$root" -maxdepth 2 -name '*.symlink' ! -name 'gitconfig.symlink' -print0 | LC_ALL=C sort -z)
   if [ "${#sources[@]}" -eq 0 ]; then
     fail "no *.symlink files found under $root"
   fi
@@ -427,6 +469,7 @@ main () {
   setup_gitconfig
   # shellcheck disable=SC2119  # intentionally use the self-resolved default root
   install_dotfiles
+  install_gitconfig
 
   section "bin/dot"
   "$DOTFILES_ROOT/bin/dot" || status=$?

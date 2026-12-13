@@ -87,3 +87,63 @@ unit_gitconfig_interactive_prompt () {
   assert_eq "prompted email written" "ada@example.org" "$(git config --file "$home/.gitconfig.local" user.email)"
   rm -rf "$home"
 }
+
+# Exercise the same sequence as main, with an isolated copy of the Git topic.
+gitconfig_fixture_install () {
+  DOTFILES_ROOT="$HOME/dot files"
+  setup_gitconfig
+  install_dotfiles "$DOTFILES_ROOT"
+  install_gitconfig
+}
+
+unit_gitconfig_global_writes_and_migration () {
+  local home root legacy rc mode
+  for mode in fresh legacy dangling; do
+    home="$(mk_tmphome)"
+    root="$home/dot files"
+    legacy="$root/git/gitconfig.symlink"
+    mkdir -p "$root/git"
+    cp "$DOTFILES_ROOT/git/gitconfig.shared.symlink" "$root/git/"
+    if [ "$mode" != fresh ]; then
+      ln -s "$legacy" "$home/.gitconfig"
+    fi
+    if [ "$mode" = legacy ]; then
+      git config --file "$legacy" user.name "Legacy Name"
+      git config --file "$legacy" user.email legacy@example.org
+      git config --file "$legacy" credential.helper store
+      cp "$legacy" "$home/original"
+    fi
+    rc=0
+    NONINTERACTIVE=1 GIT_AUTHORNAME="New Name" GIT_AUTHOREMAIL=new@example.org \
+      in_bootstrap "$home" gitconfig_fixture_install >/dev/null || rc=$?
+    assert_exit "$mode: set up Git unattended" 0 "$rc"
+    assert_not_symlink "$home/.gitconfig"
+    assert_symlink "$home/.gitconfig.shared" "$root/git/gitconfig.shared.symlink"
+    assert_eq "$mode: Git sees shared settings" nvim "$(HOME="$home" git config --global --includes core.editor)"
+    if [ "$mode" = legacy ]; then
+      assert_eq "legacy name migrated" "Legacy Name" "$(git config --file "$home/.gitconfig.local" user.name)"
+      assert_eq "legacy email migrated" legacy@example.org "$(HOME="$home" git config --global --includes user.email)"
+      assert_eq "legacy helper migrated" store "$(git config --file "$home/.gitconfig.local" credential.helper)"
+      assert_runs "original Git config preserved" cmp "$legacy" "$home/original"
+    fi
+    HOME="$home" git config --global user.email changed@example.org
+    NONINTERACTIVE=1 in_bootstrap "$home" gitconfig_fixture_install >/dev/null || rc=$?
+    assert_exit "$mode: rerun succeeds" 0 "$rc"
+    assert_eq "$mode: global edit survives" changed@example.org "$(HOME="$home" git config --global --includes user.email)"
+    assert_runs "$mode: shared config untouched" cmp "$root/git/gitconfig.shared.symlink" "$DOTFILES_ROOT/git/gitconfig.shared.symlink"
+    rm -rf "$home"
+  done
+}
+
+unit_gitconfig_unmanaged_file_is_protected () {
+  local home rc=0
+  home="$(mk_tmphome)"
+  mkdir -p "$home/dot files/git"
+  cp "$DOTFILES_ROOT/git/gitconfig.shared.symlink" "$home/dot files/git/"
+  printf '# mine\n' > "$home/.gitconfig"
+  NONINTERACTIVE=1 GIT_AUTHORNAME="New Name" GIT_AUTHOREMAIL=new@example.org \
+    in_bootstrap "$home" gitconfig_fixture_install >/dev/null || rc=$?
+  assert_exit "unmanaged global config stops unattended setup" 1 "$rc"
+  assert_eq "global config preserved" "# mine" "$(cat "$home/.gitconfig")"
+  rm -rf "$home"
+}

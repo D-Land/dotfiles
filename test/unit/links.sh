@@ -9,7 +9,7 @@ make_link_fixture () {
   local home="$1" root="$1/dot files"
   mkdir -p "$root/zsh" "$root/git"
   printf '# zshrc\n' > "$root/zsh/zshrc.symlink"
-  printf '# gitconfig\n' > "$root/git/gitconfig.symlink"
+  printf '# gitignore\n' > "$root/git/gitignore.symlink"
   printf '%s\n' "$root"
 }
 
@@ -79,7 +79,7 @@ unit_link_all_actions_are_sticky () {
     home="$(mk_tmphome)"
     root="$(make_link_fixture "$home")"
     printf 'mine\n' > "$home/.zshrc"
-    printf 'mine\n' > "$home/.gitconfig"
+    printf 'mine\n' > "$home/.gitignore"
     rc=0
     out="$(printf '%s\n' "$mode" | in_bootstrap "$home" install_dotfiles "$root")" || rc=$?
     assert_exit "'$mode' all: install exits 0" 0 "$rc"
@@ -87,16 +87,16 @@ unit_link_all_actions_are_sticky () {
     case "$mode" in
       S)
         assert_eq "skip all leaves .zshrc" "mine" "$(cat "$home/.zshrc")"
-        assert_eq "skip all leaves .gitconfig" "mine" "$(cat "$home/.gitconfig")"
+        assert_eq "skip all leaves .gitignore" "mine" "$(cat "$home/.gitignore")"
         ;;
       O)
         assert_symlink "$home/.zshrc" "$root/zsh/zshrc.symlink"
-        assert_symlink "$home/.gitconfig" "$root/git/gitconfig.symlink"
+        assert_symlink "$home/.gitignore" "$root/git/gitignore.symlink"
         assert_eq "overwrite all leaves no backups" "0" "$(find "$home" -maxdepth 1 -name '.*.backup.*' | wc -l | tr -d ' ')"
         ;;
       B)
         assert_symlink "$home/.zshrc" "$root/zsh/zshrc.symlink"
-        assert_symlink "$home/.gitconfig" "$root/git/gitconfig.symlink"
+        assert_symlink "$home/.gitignore" "$root/git/gitignore.symlink"
         assert_eq "backup all made two backups" "2" "$(find "$home" -maxdepth 1 -name '.*.backup.*' | wc -l | tr -d ' ')"
         ;;
     esac

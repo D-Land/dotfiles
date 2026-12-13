@@ -177,7 +177,7 @@ unit_bootstrap_exit_status_propagates () {
   root="$(CDPATH='' cd -- "$root" && pwd -P)"
   cp "$DOTFILES_ROOT/script/bootstrap" "$DOTFILES_ROOT/script/log.sh" "$DOTFILES_ROOT/script/lib.sh" "$root/script/"
   printf '# zshrc\n' > "$root/zsh/zshrc.symlink"
-  printf '# gitconfig\n' > "$root/git/gitconfig.symlink"
+  printf '# gitconfig\n' > "$root/git/gitconfig.shared.symlink"
   printf '#!/bin/sh\nexit 0\n' > "$root/linux/install.sh"; chmod 0755 "$root/linux/install.sh"
   printf '#!/bin/sh\nexit 0\n' > "$home/stubbin/sudo"; chmod 0755 "$home/stubbin/sudo"
   for code in 0 2 1; do

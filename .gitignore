@@ -5,5 +5,7 @@
 # setting. Keep in sync with .dockerignore.
 homebrew/*.lock.json
 nvim/lazyvim.json
+# Pre-modernization bootstrap generated this file with personal Git settings.
+/git/gitconfig.symlink
 
 .DS_Store

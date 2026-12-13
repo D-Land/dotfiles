@@ -182,11 +182,17 @@ open it or grant Accessibility. Open it once and allow access when it asks.
 
 ## Git, editor and terminal
 
-`git/gitconfig.symlink` is tracked and linked to `~/.gitconfig`. It includes
-`~/.gitconfig.local`, which bootstrap writes outside the checkout with your
-name, email and credential helper (`user.name`, `user.email` and
-`credential.helper`). Bootstrap only fills in fields that are missing or
-placeholders, so editing `~/.gitconfig.local` by hand is safe.
+Bootstrap creates a regular `~/.gitconfig` so `git config --global` writes
+stay out of the checkout. It includes `~/.gitconfig.shared`, a link to
+`git/gitconfig.shared.symlink`. The shared file includes `~/.gitconfig.local`,
+where bootstrap fills in missing or placeholder values for `user.name`,
+`user.email` and `credential.helper`.
+
+When upgrading from the old bootstrap, keep the existing `~/.gitconfig`
+link in place and rerun bootstrap. It recovers those three settings from
+the old generated `git/gitconfig.symlink` before replacing the link. The
+original file stays ignored and untouched. Copy any additional personal
+settings from it to `~/.gitconfig.local`.
 
 The shell defaults empty or unset `EDITOR` and `VISUAL` to `nvim`, and
 aliases `vim` to it when installed. Git separately sets `core.editor=nvim`.

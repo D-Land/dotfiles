@@ -1,4 +1,4 @@
-# Shared Git configuration, linked to ~/.gitconfig by script/bootstrap.
+# Shared Git configuration, included through ~/.gitconfig.shared.
 #
 # Machine-local settings (user.name, user.email, credential.helper) live in
 # ~/.gitconfig.local, which bootstrap writes outside the checkout. Nothing

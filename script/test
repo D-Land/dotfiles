@@ -241,7 +241,7 @@ validate_root_resolvers () {
 # symlink_sources -> NUL-delimited absolute paths of every *.symlink source,
 # discovered the way bootstrap does it.
 symlink_sources () {
-  find -H "$DOTFILES_ROOT" -maxdepth 2 -name '*.symlink' -print0
+  find -H "$DOTFILES_ROOT" -maxdepth 2 -name '*.symlink' ! -name 'gitconfig.symlink' -print0
 }
 
 validate_symlink_sources () {
@@ -297,21 +297,21 @@ validate_sandboxed_linking () {
   rm -rf "$home"
 }
 
-# validate_shared_gitconfig: the tracked git/gitconfig.symlink carries no
+# validate_shared_gitconfig: the tracked git/gitconfig.shared.symlink carries no
 # identity or credential helper; those live in ~/.gitconfig.local.
 validate_shared_gitconfig () {
-  local file="$DOTFILES_ROOT/git/gitconfig.symlink" key bad=0
+  local file="$DOTFILES_ROOT/git/gitconfig.shared.symlink" key bad=0
   for key in user.name user.email credential.helper; do
     if git config --file "$file" --get "$key" >/dev/null 2>&1; then
       bad=1
-      t_fail "git/gitconfig.symlink sets $key; identity belongs in ~/.gitconfig.local"
+      t_fail "git/gitconfig.shared.symlink sets $key; identity belongs in ~/.gitconfig.local"
     fi
   done
   # shellcheck disable=SC2088  # the literal tilde is what the file must say
   if [ "$(git config --file "$file" --get include.path 2>/dev/null)" = "~/.gitconfig.local" ]; then
-    [ "$bad" -eq 0 ] && t_pass "git/gitconfig.symlink carries no identity and includes ~/.gitconfig.local"
+    [ "$bad" -eq 0 ] && t_pass "git/gitconfig.shared.symlink carries no identity and includes ~/.gitconfig.local"
   else
-    t_fail "git/gitconfig.symlink must include exactly ~/.gitconfig.local"
+    t_fail "git/gitconfig.shared.symlink must include exactly ~/.gitconfig.local"
   fi
 }
 

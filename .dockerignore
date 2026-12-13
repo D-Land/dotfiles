@@ -2,6 +2,7 @@
 # must not see. test/tart-vm.sh reads this list too.
 homebrew/*.lock.json
 nvim/lazyvim.json
+git/gitconfig.symlink
 
 .git
 *.backup
