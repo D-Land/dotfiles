@@ -53,6 +53,12 @@ for cmd in ack gls fd git gitleaks grc jq nvim pygmentize rg shellcheck tmux tre
 done
 assert_min_version nvim "$NVIM_MIN_VERSION" "$(nvim_version nvim)"
 assert_runs "tree-sitter CLI works before Neovim starts" tree-sitter --version
+expected_lock="$(mktemp)" || exit 1
+cp nvim/lazy-lock.json "$expected_lock" || exit 1
+assert_runs "LazyVim installs pinned plugins and builds parsers" \
+  env EXPECTED_LOCK="$expected_lock" GIT_TERMINAL_PROMPT=0 nvim --headless README.md -c 'luafile test/nvim-first-launch.lua'
+assert_runs "first launch preserves lazy-lock.json" cmp "$expected_lock" nvim/lazy-lock.json
+rm -f "$expected_lock"
 assert_runs "pygmentize -V" pygmentize -V
 assert_runs "catt on a file" "$DOTFILES_ROOT/bin/catt" "$DOTFILES_ROOT/README.md"
 if [ "$DOTFILES_INSTALL_APPS" = 1 ]; then

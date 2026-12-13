@@ -4,7 +4,12 @@
 checkout in over ssh into a directory whose path contains a space, runs
 bootstrap unattended (so it installs the Command Line Tools and Homebrew
 itself), runs `test/tart-assert.sh` inside the VM, and deletes the test VM
-afterwards.
+afterwards. Before the test harness sets up PATH, a clean login shell checks
+that it picks Homebrew Git. The suite also starts Neovim headlessly, checks
+each installed plugin against the original lockfile, waits for the Bash and
+Markdown parsers, and checks that the lockfile is unchanged. This step needs
+network access to GitHub for the plugins and parser sources.
+
 The assertions run bootstrap a second time and compare links, package names,
 and the timestamps of the Git identity file and Rectangle's preferences
 file. This does not prove that nothing changed: core packages may upgrade
@@ -72,11 +77,9 @@ Check the following **inside the guest**:
    path/status bars and filename extensions. Check that desktop widgets
    are hidden, including when Stage Manager is enabled.
 3. **Ghostty and Neovim.** With `--apps`, open Ghostty and confirm Monokai
-   Soda, 13-point text, the custom shell prompt and no config errors. Run
-   `nvim` from the guest terminal, allow the first plugin install to finish,
-   then open a file and run `:checkhealth`. Inspect reported errors; optional
-   tool/provider warnings need separate judgment. The automated suite checks
-   Neovim's binary/version and config link, but does not launch LazyVim.
+   Soda, 13-point text, the custom shell prompt and no config errors. Open a
+   file in `nvim` and run `:checkhealth`. Inspect reported errors and check
+   whether any optional tools or providers matter for your workflow.
 4. **Rectangle.** With `--apps`, open Rectangle and grant Accessibility in
    System Settings > Privacy & Security > Accessibility. Use a Rectangle
    menu action to move a window. Its settings should show "Launch on login"

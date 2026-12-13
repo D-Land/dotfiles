@@ -197,9 +197,11 @@ settings from it to `~/.gitconfig.local`.
 The shell defaults empty or unset `EDITOR` and `VISUAL` to `nvim`, and
 aliases `vim` to it when installed. Git separately sets `core.editor=nvim`.
 `nvim/install.sh` links `~/.config/nvim` to the `nvim/` directory here. The
-first launch downloads plugins using `nvim/lazy-lock.json`. Use `:Lazy restore`
-to align an existing installation with that lockfile, or `:Lazy update`
-to update plugins and then review and commit the lockfile changes. LazyVim
+first launch checks out lazy.nvim and LazyVim at their locked commits before
+installing the other plugins from `nvim/lazy-lock.json`. The macOS core
+packages include the Tree-sitter CLI so parser builds can start immediately.
+Use `:Lazy restore` to align an existing installation with the lockfile.
+To update plugins, run `:Lazy update`, then review and commit the changes. LazyVim
 extras are recorded under Neovim's state directory, outside the checkout.
 
 Ghostty is the terminal. `ghostty/install.sh` links
