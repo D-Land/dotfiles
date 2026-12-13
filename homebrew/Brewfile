@@ -15,3 +15,5 @@ brew "pygments"
 brew "ripgrep"
 brew "shellcheck"
 brew "tmux"
+# LazyVim's first build and first file can both ask Mason to install the CLI.
+brew "tree-sitter-cli"

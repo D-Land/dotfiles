@@ -48,10 +48,11 @@ assert_zsh_loads "$HOME"
 zsh_path="$(zsh -i -c 'printf %s "$PATH"' 2>/dev/null)"
 assert_path_component "$DOTFILES_ROOT/bin" "$zsh_path"
 assert_path_component "$HOME/.local/bin" "$zsh_path"
-for cmd in ack gls fd git gitleaks grc jq nvim pygmentize rg shellcheck tmux; do
+for cmd in ack gls fd git gitleaks grc jq nvim pygmentize rg shellcheck tmux tree-sitter; do
   assert_command "$cmd"
 done
 assert_min_version nvim "$NVIM_MIN_VERSION" "$(nvim_version nvim)"
+assert_runs "tree-sitter CLI works before Neovim starts" tree-sitter --version
 assert_runs "pygmentize -V" pygmentize -V
 assert_runs "catt on a file" "$DOTFILES_ROOT/bin/catt" "$DOTFILES_ROOT/README.md"
 if [ "$DOTFILES_INSTALL_APPS" = 1 ]; then
