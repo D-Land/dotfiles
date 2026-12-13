@@ -17,6 +17,12 @@ export NONINTERACTIVE=1 DOTFILES_INSTALL_APPS="${DOTFILES_INSTALL_APPS:-0}"
 
 cd "$DOTFILES_ROOT" || exit 1
 
+# Test the same login path as Terminal before preparing this SSH session.
+# shellcheck disable=SC2016  # zsh expands its own variables
+assert_eq "clean login initializes Homebrew and selects its Git" "/opt/homebrew:/opt/homebrew/bin/git" \
+  "$(env -i HOME="$HOME" USER="$(id -un)" SHELL=/bin/zsh PATH=/usr/bin:/bin:/usr/sbin:/sbin \
+    /bin/zsh -lic 'print -r -- "$HOMEBREW_PREFIX:$commands[git]"')"
+
 for prefix in /opt/homebrew /usr/local; do
   if [ -x "$prefix/bin/brew" ]; then
     eval "$("$prefix/bin/brew" shellenv)"

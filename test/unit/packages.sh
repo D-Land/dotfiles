@@ -370,3 +370,35 @@ unit_homebrew_license_gate_before_download () {
   assert_no_file "$home/log"
   rm -rf "$home"
 }
+
+unit_brew_login_path () {
+  local home prefix out
+  if ! command -v zsh >/dev/null 2>&1; then
+    t_skip "zsh not installed; skipping Homebrew login PATH check"
+    return
+  fi
+  home="$(mk_tmphome)"
+  prefix="$home/brew"
+  mkdir -p "$prefix/bin" "$prefix/share/zsh/site-functions" "$home/system"
+  touch "$prefix/bin/git" "$home/system/git"
+  cat > "$prefix/bin/brew" <<'STUB'
+#!/bin/sh
+[ "$*" = "shellenv zsh" ] || exit 1
+echo called >> "$HOME/calls"
+echo 'export HOMEBREW_PREFIX="$HOME/brew"'
+STUB
+  chmod 0755 "$prefix/bin/"* "$home/system/git"
+  # shellcheck disable=SC2016  # expanded by the zsh process
+  out="$(env -i HOME="$home" PATH="$home/system:/usr/bin:/bin:$prefix/bin" \
+    "$(command -v zsh)" -f -c '
+      source "$1"
+      print -r -- "$HOMEBREW_PREFIX $commands[git] $fpath[1]"
+      path=("$HOME/system" $path)
+      source "$1"
+      print -r -- "$commands[git]"
+    ' zsh "$DOTFILES_ROOT/homebrew/path.zsh")"
+  assert_eq "login and inherited shells prefer Homebrew Git" \
+    "$prefix $prefix/bin/git $prefix/share/zsh/site-functions"$'\n'"$prefix/bin/git" "$out"
+  assert_eq "an initialized shell skips shellenv" called "$(cat "$home/calls")"
+  rm -rf "$home"
+}
