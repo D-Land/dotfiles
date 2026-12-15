@@ -29,18 +29,22 @@ asks for your password when an installer needs it.
    cd ~/code/dotfiles
    ```
 
-3. Create `~/.localrc` from the template if you do not have one, then fill
-   in your Git identity:
+3. Optional: create `~/.localrc`. An ordinary install can skip this step:
+   bootstrap asks for your Git name and email when it has none, and the
+   file can be added at any time.
 
    ```sh
    [ -e ~/.localrc ] || cp .localrc.template ~/.localrc
    ```
 
-   `~/.localrc` is sourced by both bash (bootstrap) and zsh (your shell), so
-   it must stay POSIX: plain `VAR=value` and `export` lines only. Bootstrap
-   never writes the template's placeholder identity: an interactive run
-   asks for the real values, and an unattended run stops at the Git step
-   unless `~/.gitconfig.local` already holds them.
+   `~/.localrc` holds machine-local settings: tokens, the
+   [variables](#interactive-and-unattended-runs) that change what bootstrap
+   does, and the Git identity for an unattended run, which cannot ask. It
+   is sourced by both bash (bootstrap) and zsh (your shell), so it must
+   stay POSIX: plain `VAR=value` and `export` lines only. Bootstrap never
+   writes the template's placeholder identity: an interactive run asks for
+   the real values, and an unattended run stops at the Git step unless
+   `~/.gitconfig.local` already holds them.
 
 4. Run bootstrap with the system Bash:
 
@@ -79,11 +83,11 @@ asks for your password when an installer needs it.
 
 ## Install on Ubuntu 24.04
 
-Install Git (`sudo apt-get install -y git`), then clone, create `~/.localrc`
-and run `/bin/bash script/bootstrap` as above. Bootstrap needs root or sudo
-to install packages. Interactive bootstrap installs zsh and can change your
-login shell; for an unattended run, install zsh and make it your login
-shell first, because bootstrap refuses to change it under
+Install Git (`sudo apt-get install -y git`), then clone, optionally create
+`~/.localrc`, and run `/bin/bash script/bootstrap` as above. Bootstrap needs
+root or sudo to install packages. Interactive bootstrap installs zsh and can
+change your login shell; for an unattended run, install zsh and make it your
+login shell first, because bootstrap refuses to change it under
 `NONINTERACTIVE=1`.
 
 ## Interactive and unattended runs

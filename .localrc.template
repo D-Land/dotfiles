@@ -1,6 +1,8 @@
 # ~/.localrc -- machine-local settings that never go in the repository.
 #
-# Copy this file to ~/.localrc and edit it before running script/bootstrap:
+# Optional: script/bootstrap and the shell both work without it. To use it,
+# copy this file to ~/.localrc and edit it, before running bootstrap if a
+# setting is meant for that run:
 #
 #     cp .localrc.template ~/.localrc
 #
