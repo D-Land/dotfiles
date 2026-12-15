@@ -22,5 +22,6 @@ if OS.mac?
   cask "google-chrome"
   cask "rectangle"
   cask "spotify"
+  cask "t3-code"
   cask "visual-studio-code"
 end
