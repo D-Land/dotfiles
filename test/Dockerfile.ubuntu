@@ -1,0 +1,29 @@
+# Ubuntu fixture for `script/test docker ubuntu`.
+#
+# Preinstalls only zsh and sudo: zsh because the account's login shell must
+# already be zsh (bootstrap never runs chsh under NONINTERACTIVE), sudo
+# because the image has none and apt needs it. Everything else, including
+# the apt set and the Neovim tarball, is installed by bootstrap itself so
+# the real Linux package path is exercised. The checkout lands at a path
+# containing a space.
+FROM ubuntu:24.04
+
+ARG DOTFILES_ROOT="/home/tester/dot files"
+
+RUN apt-get update \
+ && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends zsh sudo \
+ && rm -rf /var/lib/apt/lists/* \
+ && useradd -m -s /usr/bin/zsh tester \
+ && echo 'tester ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/tester \
+ && chmod 0440 /etc/sudoers.d/tester
+
+COPY --chown=tester:tester [".", "${DOTFILES_ROOT}"]
+
+USER tester
+WORKDIR /home/tester
+ENV DOTFILES_ROOT="${DOTFILES_ROOT}" \
+    NONINTERACTIVE=1 \
+    GIT_AUTHORNAME="Docker Tester" \
+    GIT_AUTHOREMAIL="docker@dotfiles.invalid"
+
+CMD ["/bin/bash", "-c", "exec \"$DOTFILES_ROOT/test/docker-assert.sh\""]

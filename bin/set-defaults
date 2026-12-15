@@ -1,5 +1,7 @@
-#!/bin/sh
+#!/usr/bin/env bash
 #
-# Sets OS X defaults by running $ZSH/osx/set-defaults.sh.
+# bin/set-defaults -- run osx/set-defaults.sh from wherever this checkout lives.
 
-exec $ZSH/osx/set-defaults.sh
+DOTFILES_ROOT="$(CDPATH='' cd -- "$(dirname "${BASH_SOURCE[0]}")/.." && /bin/pwd -P)"; export DOTFILES_ROOT
+
+exec "$DOTFILES_ROOT/osx/set-defaults.sh"

@@ -1,40 +1,48 @@
-# shortcut to this dotfiles path is $ZSH
-export ZSH=$HOME/github/d-land/dotfiles
+# ~/.zshrc -- linked from the dotfiles checkout by script/bootstrap.
+#
+# DOTFILES_ROOT is derived from this file's own location. ~/.zshrc is a
+# symlink into the checkout, so :A resolves it before taking the parent of
+# the parent (zsh/zshrc.symlink -> checkout root). The checkout may live
+# anywhere, including a path containing spaces.
+export DOTFILES_ROOT="${${(%):-%N}:A:h:h}"
 
-# your project folder that we can `c [tab]` to
-export PROJECTS=~/github
+# Machine-local settings: identity, tokens, overrides. Never in the repo.
+# Sourced first so it can influence everything below. DOTFILES_ROOT is
+# restored afterwards: it is derived from this file's location and a stale
+# value in ~/.localrc must not point the shell at another checkout.
+if [[ -r ~/.localrc ]]; then
+  _dotfiles_root="$DOTFILES_ROOT"
+  source ~/.localrc
+  export DOTFILES_ROOT="$_dotfiles_root"
+  unset _dotfiles_root
+fi
 
-# use .localrc for SUPER SECRET CRAP that you don't
-# want in your public, versioned repo.
-#if [[ -a ~/.localrc ]]
-#then
-#  source ~/.localrc
-#fi
+# Projects root for `c <tab>`. Only defaulted when unset, so ~/.localrc wins.
+export PROJECTS="${PROJECTS:-$HOME/code}"
 
-# all of our zsh files
+# Every topic's zsh files. The (N) qualifier makes an empty match expand to
+# nothing instead of aborting startup.
 typeset -U config_files
-config_files=($ZSH/**/*.zsh)
+config_files=("$DOTFILES_ROOT"/*/*.zsh(N))
 
-# load the path files
-for file in ${(M)config_files:#*/path.zsh}
-do
-  source $file
+# path files first
+for file in ${(M)config_files:#*/path.zsh}; do
+  source "$file"
 done
 
-# load everything but the path and completion files
-for file in ${${config_files:#*/path.zsh}:#*/completion.zsh}
-do
-  source $file
+# everything except path and completion files
+for file in ${${config_files:#*/path.zsh}:#*/completion.zsh}; do
+  source "$file"
 done
 
-# initialize autocomplete here, otherwise functions won't be loaded
-autoload -U compinit
+# Initialise completion here, after fpath is complete and before the
+# completion files that configure it.
+autoload -Uz compinit
 compinit
 
-# load every completion after autocomplete loads
-for file in ${(M)config_files:#*/completion.zsh}
-do
-  source $file
+# completion files last
+for file in ${(M)config_files:#*/completion.zsh}; do
+  source "$file"
 done
 
-unset config_files
+unset config_files file

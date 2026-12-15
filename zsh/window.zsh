@@ -1,8 +1,8 @@
 # From http://dotfiles.org/~_why/.zshrc
 # Sets the window title nicely no matter where you are
-function title() {
+title() {
   # escape '%' chars in $1, make nonprintables visible
-  a=${(V)1//\%/\%\%}
+  local a=${(V)1//\%/\%\%}
 
   # Truncate command, and join lines.
   a=$(print -Pn "%40>...>$a" | tr -d "\n")

@@ -1,10 +1,54 @@
 #!/usr/bin/env bash
 #
-# Run all dotfiles installers.
+# script/install -- run every topic's install.sh in a deterministic order.
+#
+# Runs the regular files named install.sh two levels below the root, outside
+# hidden directories and tmp, sorted under LC_ALL=C and executed through
+# their own shebang (so each must be mode 0755). homebrew/install.sh is
+# skipped off macOS; linux/install.sh is skipped everywhere because
+# bootstrap runs it first.
 
-set -e
+DOTFILES_ROOT="$(CDPATH='' cd -- "$(dirname "${BASH_SOURCE[0]}")/.." && /bin/pwd -P)"; export DOTFILES_ROOT
 
-cd "$(dirname $0)"/..
+# shellcheck source=script/log.sh
+. "$DOTFILES_ROOT/script/log.sh"
+# shellcheck source=script/lib.sh
+. "$DOTFILES_ROOT/script/lib.sh"
 
-# find the installers and run them iteratively
-find . -name install.sh | while read installer ; do sh -c "${installer}" ; done
+main () {
+  local f rel os ran=0
+  local -a installers=()
+  os="$(uname -s)"
+  # Collected before the loop: an installer may read stdin (the Homebrew
+  # installer does), which would otherwise eat the rest of the list.
+  while IFS= read -r -d '' f; do
+    installers+=("$f")
+  done < <(find "$DOTFILES_ROOT" -mindepth 2 -maxdepth 2 -type f -name install.sh -print0 | LC_ALL=C sort -z)
+  for f in ${installers[@]+"${installers[@]}"}; do
+    rel="${f#"$DOTFILES_ROOT"/}"
+    case "$rel" in
+      .*|tmp/*|linux/install.sh)
+        continue
+        ;;
+      homebrew/install.sh)
+        if [ "$os" != Darwin ]; then
+          success "skipped $rel (macOS only)"
+          continue
+        fi
+        ;;
+    esac
+    if [ ! -x "$f" ]; then
+      fail "$rel is not executable; chmod 0755 it and rerun script/install"
+    fi
+    section "$rel"
+    "$f" || fail "$rel failed with status $?. Fix the error above and rerun script/install."
+    ran=$((ran + 1))
+  done
+  success "script/install: $ran installer(s) ran"
+}
+
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then
+  set -euo pipefail
+  arm_exit_backstop
+  main "$@"
+fi

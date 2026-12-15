@@ -1,4 +1,11 @@
-sublime2/User/Package\ Control.sublime-settings
-sublime2/User/Package Control.last-run
-git/gitconfig.symlink
-vim/maximum-awesome
+# Generated next to tracked files by tools that run against the checkout:
+# `brew bundle` writes Brewfile.lock.json. LazyVim's default is to write
+# lazyvim.json into the linked ~/.config/nvim; nvim/lua/config/lazy.lua moves
+# it to the state directory, and this entry covers a copy made without that
+# setting. Keep in sync with .dockerignore.
+homebrew/*.lock.json
+nvim/lazyvim.json
+# Pre-modernization bootstrap generated this file with personal Git settings.
+/git/gitconfig.symlink
+
+.DS_Store

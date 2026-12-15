@@ -1,166 +1,536 @@
 #!/usr/bin/env bash
+# Bootstrap with macOS Bash 3.2, before Homebrew exists.
+# Under NONINTERACTIVE, validate the login shell before installing packages.
+# Sourcing defines functions without running setup.
+
+# /bin/pwd, not the builtin, here and in every other entrypoint: it reports
+# the checkout as it is spelled on disk, however this shell reached it
+# (~/Code for ~/code on a case-insensitive volume). zsh and the links in
+# $HOME use that spelling, and the link checks compare against it.
+DOTFILES_ROOT="$(CDPATH='' cd -- "$(dirname "${BASH_SOURCE[0]}")/.." && /bin/pwd -P)"; export DOTFILES_ROOT
+
+# shellcheck source=script/log.sh
+. "$DOTFILES_ROOT/script/log.sh"
+# shellcheck source=script/lib.sh
+. "$DOTFILES_ROOT/script/lib.sh"
+
+# ---------------------------------------------------------------------------
+# ~/.localrc
+# ---------------------------------------------------------------------------
+
+# load_localrc -> sources ~/.localrc, exporting whatever it sets so the
+# child scripts see it. Two values are pinned: DOTFILES_ROOT stays the
+# self-resolved one, and a run started unattended stays unattended.
+load_localrc () {
+  local file="$HOME/.localrc" root="$DOTFILES_ROOT" unattended="${NONINTERACTIVE:-}"
+  if [ ! -r "$file" ]; then
+    return 0
+  fi
+  set -a
+  # shellcheck source=/dev/null
+  . "$file"
+  set +a
+  if [ "${DOTFILES_ROOT:-}" != "$root" ]; then
+    warn "$file sets DOTFILES_ROOT=${DOTFILES_ROOT:-}; ignored, this run uses $root"
+    DOTFILES_ROOT="$root"
+  fi
+  if [ "$unattended" = 1 ] && [ "${NONINTERACTIVE:-}" != 1 ]; then
+    warn "$file sets NONINTERACTIVE=${NONINTERACTIVE:-}; ignored, this run was started unattended"
+    NONINTERACTIVE=1
+  fi
+  export DOTFILES_ROOT NONINTERACTIVE
+}
+
+# ---------------------------------------------------------------------------
+# Linux packages
 #
-# bootstrap installs things.
+# linux/install.sh runs here, first, because everything after it needs zsh,
+# git or curl. script/install skips it so it runs exactly once.
+# ---------------------------------------------------------------------------
 
-cd "$(dirname "$0")/.."
-DOTFILES_ROOT=$(pwd)
-
-set -e
-
-echo ''
-
-info () {
-  printf "  [ \033[00;34m..\033[0m ] $1"
+install_linux_packages () {
+  if is_macos; then
+    return 0
+  fi
+  if [ ! -x "$DOTFILES_ROOT/linux/install.sh" ]; then
+    fail "$DOTFILES_ROOT/linux/install.sh is missing or not executable"
+  fi
+  "$DOTFILES_ROOT/linux/install.sh" || fail "Linux package installation failed; fix the error above and rerun script/bootstrap"
 }
 
-user () {
-  printf "\r  [ \033[0;33m?\033[0m ] $1 "
-}
+# ---------------------------------------------------------------------------
+# Login shell
+#
+# The login shell is read from the account database, never from $SHELL,
+# which is inherited environment: unset in a bare container, stale over a
+# forced-command SSH session.
+# ---------------------------------------------------------------------------
 
-success () {
-  printf "\r\033[2K  [ \033[00;32mOK\033[0m ] $1\n"
-}
-
-fail () {
-  printf "\r\033[2K  [\033[0;31mFAIL\033[0m] $1\n"
-  echo ''
-  exit
-}
-
-set_default_shell () {
-  if test ! $(echo $SHELL | grep "zsh")
-  then
-    chsh -s `which zsh`
-    success "zsh now set as default shell. Close ALL terminals and rerun bootstrap script."
-    exit
+account_shell () {
+  local name
+  name="$(id -un)"
+  if is_macos; then
+    dscl . -read "/Users/$name" UserShell 2>/dev/null | awk '{print $2}' || true
+  else
+    getent passwd "$name" 2>/dev/null | cut -d: -f7 || true
   fi
 }
 
-setup_gitconfig () {
-  if ! [ -f git/gitconfig.symlink ]
-  then
-    info 'setup gitconfig'
+# shell_decision ACCOUNT_SHELL ZSH_PATH ETC_SHELLS INTERACTIVE -> prints
+# keep or chsh, or fails with guidance.
+shell_decision () {
+  local account="$1" zsh_path="$2" etc_shells="$3" interactive="$4"
+  if [ "$(basename "${account:-/}")" = zsh ]; then
+    printf 'keep\n'
+    return 0
+  fi
+  # Before the zsh checks: unattended, this runs before packages, when zsh
+  # may not be installed yet.
+  if [ "$interactive" != 1 ]; then
+    fail "login shell is ${account:-unknown}, not zsh. NONINTERACTIVE runs never change it: run 'chsh -s ${zsh_path:-<path to zsh>}' yourself (installing zsh first if needed), then rerun script/bootstrap."
+  fi
+  if [ -z "$zsh_path" ]; then
+    fail "zsh is not installed. Install it (Ubuntu: sudo apt-get install -y zsh) and rerun script/bootstrap."
+  fi
+  if ! printf '%s\n' "$etc_shells" | grep -qxF "$zsh_path"; then
+    fail "$zsh_path is not listed in /etc/shells. Add it (echo $zsh_path | sudo tee -a /etc/shells) and rerun script/bootstrap."
+  fi
+  printf 'chsh\n'
+}
 
-    git_credential='cache'
-    if [ "$(uname -s)" == "Darwin" ]
-    then
-      git_credential='osxkeychain'
+# ensure_default_shell -> changes the shell and continues: bootstrap
+# is bash, so nothing after this needs the new login shell.
+ensure_default_shell () {
+  local account zsh_path etc_shells decision interactive=0
+  info "login shell"
+  account="$(account_shell)"
+  zsh_path="$(command -v zsh || true)"
+  etc_shells="$(cat /etc/shells 2>/dev/null || true)"
+  if is_interactive; then
+    interactive=1
+  fi
+  decision="$(shell_decision "$account" "$zsh_path" "$etc_shells" "$interactive")" || abort
+  case "$decision" in
+    keep)
+      success "login shell is zsh ($account)"
+      ;;
+    chsh)
+      user "changing the login shell to $zsh_path (this may ask for your password)"
+      if is_macos; then
+        chsh -s "$zsh_path" || fail "chsh -s $zsh_path failed. Run it yourself, then rerun script/bootstrap."
+      elif [ "$(id -u)" = 0 ]; then
+        chsh -s "$zsh_path" "$(id -un)" || fail "chsh -s $zsh_path $(id -un) failed. Run it yourself, then rerun script/bootstrap."
+      else
+        sudo chsh -s "$zsh_path" "$(id -un)" || fail "sudo chsh -s $zsh_path $(id -un) failed. Run it yourself, then rerun script/bootstrap."
+      fi
+      success "login shell changed to $zsh_path; it applies to new terminals"
+      ;;
+  esac
+}
+
+# ---------------------------------------------------------------------------
+# Command Line Tools (macOS only)
+#
+# Exists for tarball delivery (no git, no CLT) and for macOS upgrades that
+# invalidate an existing CLT. softwareupdate lists the CLT package only
+# while the sentinel file exists, so it is touched first and removed on
+# every exit path by clt_cleanup; a sentinel that already existed belongs
+# to someone else and is left alone.
+# ---------------------------------------------------------------------------
+
+CLT_SENTINEL=/tmp/.com.apple.dt.CommandLineTools.installondemand.in-progress
+CLT_SENTINEL_CREATED=0
+
+clt_cleanup () {
+  if [ "$CLT_SENTINEL_CREATED" = 1 ]; then
+    rm -f "$CLT_SENTINEL"
+    CLT_SENTINEL_CREATED=0
+  fi
+}
+
+clt_touch_sentinel () {
+  if [ ! -e "$CLT_SENTINEL" ]; then
+    touch "$CLT_SENTINEL" || fail "could not create $CLT_SENTINEL"
+    CLT_SENTINEL_CREATED=1
+  fi
+  arm_cleanup clt_cleanup
+}
+
+clt_disarm_sentinel () {
+  clt_cleanup
+  disarm_cleanup
+}
+
+# clt_label -> the newest Command Line Tools package label softwareupdate
+# offers, or nothing.
+clt_label () {
+  softwareupdate -l 2>&1 \
+    | grep -E 'Command Line Tools' \
+    | sed -E 's/^.*(Command Line Tools[^,]*).*$/\1/; s/[[:space:]]+$//' \
+    | sort -V | tail -n 1 || true
+}
+
+# clt_present -> the active developer directory exists and still holds its
+# tools. After a macOS upgrade the directory can resolve while xcrun and git
+# inside it are gone, which xcode-select -p alone does not notice.
+clt_present () {
+  local dir
+  dir="$(xcode-select -p 2>/dev/null)" || return 1
+  [ -n "$dir" ] && [ -x "$dir/usr/bin/git" ]
+}
+
+clt_wait () {
+  local timeout="$1" waited=0
+  while ! clt_present; do
+    if [ "$waited" -ge "$timeout" ]; then
+      fail "Command Line Tools did not finish installing within ${timeout}s. Finish the installation (xcode-select --install) and rerun script/bootstrap."
     fi
+    sleep 10
+    waited=$((waited + 10))
+  done
+}
 
-    user ' - What is your github author name?'
-    read -e git_authorname
-    user ' - What is your github author email?'
-    read -e git_authoremail
-
-    sed -e "s/AUTHORNAME/$git_authorname/g" -e "s/AUTHOREMAIL/$git_authoremail/g" -e "s/GIT_CREDENTIAL_HELPER/$git_credential/g" git/gitconfig.symlink.example > git/gitconfig.symlink
-
-    success 'gitconfig'
+ensure_clt () {
+  local decision label
+  local -a sudo_cmd=()
+  if ! is_macos; then
+    return 0
   fi
+  info "command line tools"
+  if clt_present; then
+    success "command line tools present ($(xcode-select -p))"
+    return 0
+  fi
+  decision="$(sudo_mode)" || fail "Command Line Tools are not installed and a NONINTERACTIVE run cannot install them without passwordless sudo. Install them (xcode-select --install) or grant passwordless sudo, then rerun script/bootstrap."
+  case "$decision" in
+    root) ;;
+    sudo) sudo_cmd=(sudo -n) ;;
+    interactive)
+      user "installing Command Line Tools needs your password"
+      sudo -v || fail "sudo authentication failed. Install Command Line Tools (xcode-select --install) and rerun script/bootstrap."
+      sudo_cmd=(sudo)
+      ;;
+  esac
+  clt_touch_sentinel
+  label="$(clt_label)"
+  if [ -n "$label" ]; then
+    info "installing $label"
+    if ! ${sudo_cmd[@]+"${sudo_cmd[@]}"} softwareupdate -i "$label" --verbose; then
+      clt_disarm_sentinel
+      if [ "$decision" = interactive ]; then
+        warn "softwareupdate -i \"$label\" failed; falling back to xcode-select --install"
+        xcode-select --install || fail "xcode-select --install could not start. Install Command Line Tools by hand and rerun script/bootstrap."
+      else
+        fail "softwareupdate -i \"$label\" failed. Install Command Line Tools by hand (xcode-select --install) and rerun script/bootstrap."
+      fi
+    fi
+  else
+    clt_disarm_sentinel
+    if [ "$decision" = interactive ]; then
+      warn "softwareupdate lists no Command Line Tools package; using xcode-select --install (a dialog will open)"
+      xcode-select --install || fail "xcode-select --install could not start. Install Command Line Tools by hand and rerun script/bootstrap."
+    else
+      fail "softwareupdate lists no Command Line Tools package. Install them by hand (xcode-select --install) and rerun script/bootstrap."
+    fi
+  fi
+  clt_disarm_sentinel
+  clt_wait "${CLT_TIMEOUT:-1800}"
+  success "command line tools installed ($(xcode-select -p))"
+}
+
+# ---------------------------------------------------------------------------
+# Git configuration
+#
+# ~/.gitconfig stays a regular file for writes by git config --global.
+# It includes ~/.gitconfig.shared (the managed link), which in turn
+# includes ~/.gitconfig.local for the initial identity and helper.
+# ---------------------------------------------------------------------------
+
+gitconfig_default_helper () {
+  if is_macos; then
+    printf 'osxkeychain\n'
+  else
+    printf 'cache\n'
+  fi
+}
+
+gitconfig_get () {
+  git config --file "$1" --get "$2" 2>/dev/null || true
+}
+
+# gitconfig_set_if_placeholder FILE KEY VALUE -> writes VALUE when the
+# current value is a placeholder and VALUE is not; otherwise leaves it alone.
+gitconfig_set_if_placeholder () {
+  local file="$1" key="$2" value="$3" current
+  current="$(gitconfig_get "$file" "$key")"
+  if git_is_placeholder "$current" && ! git_is_placeholder "$value"; then
+    git config --file "$file" "$key" "$value" || fail "could not write $key to $file"
+  fi
+}
+
+# gitconfig_repair FILE NAME EMAIL HELPER -> fills in whichever fields are
+# missing or placeholders, touching the file only when something changes.
+gitconfig_repair () {
+  local file="$1" name="$2" email="$3" helper="$4"
+  gitconfig_set_if_placeholder "$file" user.name "$name"
+  gitconfig_set_if_placeholder "$file" user.email "$email"
+  gitconfig_set_if_placeholder "$file" credential.helper "$helper"
+}
+
+# gitconfig_validate FILE -> fails naming every field still missing or a
+# placeholder.
+gitconfig_validate () {
+  local file="$1" key value bad=""
+  for key in user.name user.email credential.helper; do
+    value="$(gitconfig_get "$file" "$key")"
+    if git_is_placeholder "$value"; then
+      bad="$bad $key"
+    fi
+  done
+  if [ -n "$bad" ]; then
+    fail "Git identity incomplete in $file:${bad} missing or placeholder. Set GIT_AUTHORNAME and GIT_AUTHOREMAIL (and optionally GIT_CREDENTIAL_HELPER) in ~/.localrc, see .localrc.template, or edit $file directly, then rerun script/bootstrap."
+  fi
+  return 0
+}
+
+# setup_gitconfig -> prompts for missing values only when interactive,
+# repairs the file, then validates.
+setup_gitconfig () {
+  local file="$HOME/.gitconfig.local" name email helper
+  local legacy="$DOTFILES_ROOT/git/gitconfig.symlink"
+  info "git config"
+  # Master generated an ignored personal config. Recover its identity before
+  # prompting, leaving the original intact for any other custom settings.
+  if links_to "$HOME/.gitconfig" "$legacy" && [ -f "$legacy" ]; then
+    gitconfig_repair "$file" "$(gitconfig_get "$legacy" user.name)" \
+      "$(gitconfig_get "$legacy" user.email)" "$(gitconfig_get "$legacy" credential.helper)"
+  fi
+  name="${GIT_AUTHORNAME:-}"
+  email="${GIT_AUTHOREMAIL:-}"
+  helper="${GIT_CREDENTIAL_HELPER:-$(gitconfig_default_helper)}"
+  if is_interactive; then
+    if git_is_placeholder "$(gitconfig_get "$file" user.name)" && git_is_placeholder "$name"; then
+      user "What is your git author name?"
+      IFS= read -r name || name=""
+    fi
+    if git_is_placeholder "$(gitconfig_get "$file" user.email)" && git_is_placeholder "$email"; then
+      user "What is your git author email?"
+      IFS= read -r email || email=""
+    fi
+  fi
+  gitconfig_repair "$file" "$name" "$email" "$helper"
+  gitconfig_validate "$file"
+  success "git config: $file"
+}
+
+# ---------------------------------------------------------------------------
+# Symlinks
+# ---------------------------------------------------------------------------
+
+# LINK_ALL holds a sticky choice (skip, overwrite, backup) once the user
+# picks an "all" option. LINK_ACTION is the per-file result of link_action.
+LINK_ALL=""
+LINK_ACTION=""
+
+# link_action DST SRC -> sets LINK_ACTION to one of link, skip, overwrite,
+# backup. A destination that already links to SRC is a skip. Any other
+# existing destination is a conflict: resolved by LINK_ALL, by a prompt when
+# interactive (empty input means skip), or by a failure under NONINTERACTIVE.
+link_action () {
+  local dst="$1" src="$2" answer
+  LINK_ACTION="link"
+  if [ ! -e "$dst" ] && [ ! -L "$dst" ]; then
+    return 0
+  fi
+  if links_to "$dst" "$src"; then
+    LINK_ACTION=skip
+    return 0
+  fi
+  if [ -n "$LINK_ALL" ]; then
+    LINK_ACTION="$LINK_ALL"
+    return 0
+  fi
+  if ! is_interactive; then
+    fail "$dst already exists and is not a link to $src. NONINTERACTIVE runs never replace an unexpected file: move it aside and rerun script/bootstrap."
+  fi
+  while :; do
+    user "File already exists: $dst ($(basename "$src")). [s]kip, [S]kip all, [o]verwrite, [O]verwrite all, [b]ackup, [B]ackup all?"
+    if ! IFS= read -r answer; then
+      LINK_ACTION=skip
+      return 0
+    fi
+    case "$answer" in
+      ""|s) LINK_ACTION=skip; return 0 ;;
+      S) LINK_ALL=skip; LINK_ACTION=skip; return 0 ;;
+      o) LINK_ACTION=overwrite; return 0 ;;
+      O) LINK_ALL=overwrite; LINK_ACTION=overwrite; return 0 ;;
+      b) LINK_ACTION=backup; return 0 ;;
+      B) LINK_ALL=backup; LINK_ACTION=backup; return 0 ;;
+      *) warn "'$answer' is not one of s, S, o, O, b, B" ;;
+    esac
+  done
+}
+
+# Resolve conflicts for both symlink destinations and the Git include file.
+prepare_destination () {
+  local src="$1" dst="$2" backup
+  link_action "$dst" "$src"
+  case "$LINK_ACTION" in
+    skip)
+      success "skipped $dst"
+      return 0
+      ;;
+    overwrite)
+      rm -rf -- "$dst" || fail "could not remove $dst"
+      success "removed $dst"
+      ;;
+    backup)
+      backup="$(backup_name "$dst")"
+      mv -- "$dst" "$backup" || fail "could not move $dst to $backup"
+      success "moved $dst to $backup"
+      ;;
+  esac
 }
 
 link_file () {
-  local src=$1 dst=$2
+  local src="$1" dst="$2"
+  prepare_destination "$src" "$dst"
+  if [ "$LINK_ACTION" = skip ]; then return 0; fi
+  ln -s -- "$src" "$dst" || fail "could not link $src to $dst"
+  success "linked $src to $dst"
+}
 
-  local overwrite= backup= skip=
-  local action=
-
-  if [ -f "$dst" -o -d "$dst" -o -L "$dst" ]
-  then
-
-    if [ "$overwrite_all" == "false" ] && [ "$backup_all" == "false" ] && [ "$skip_all" == "false" ]
-    then
-
-      local currentSrc="$(readlink $dst)"
-
-      if [ "$currentSrc" == "$src" ]
-      then
-
-        skip=true;
-
-      else
-
-        user "File already exists: $dst ($(basename "$src")), what do you want to do?\n\
-        [s]kip, [S]kip all, [o]verwrite, [O]verwrite all, [b]ackup, [B]ackup all?"
-        read -n 1 action
-
-        case "$action" in
-          o )
-            overwrite=true;;
-          O )
-            overwrite_all=true;;
-          b )
-            backup=true;;
-          B )
-            backup_all=true;;
-          s )
-            skip=true;;
-          S )
-            skip_all=true;;
-          * )
-            ;;
-        esac
-
-      fi
-
-    fi
-
-    overwrite=${overwrite:-$overwrite_all}
-    backup=${backup:-$backup_all}
-    skip=${skip:-$skip_all}
-
-    if [ "$overwrite" == "true" ]
-    then
-      rm -rf "$dst"
-      success "removed $dst"
-    fi
-
-    if [ "$backup" == "true" ]
-    then
-      mv "$dst" "${dst}.backup"
-      success "moved $dst to ${dst}.backup"
-    fi
-
-    if [ "$skip" == "true" ]
-    then
-      success "skipped $src"
-    fi
+# gitconfig_stage TMP INCLUDE [EXISTING] -> fills TMP with the include and
+# then, when EXISTING is given, that file's contents under its mode. The
+# include comes first so that everything after it overrides the shared
+# settings, as a later `git config --global` write does.
+gitconfig_stage () {
+  local tmp="$1" include="$2" existing="${3:-}"
+  if [ -z "$existing" ]; then
+    git config --file "$tmp" include.path "$include"
+    return
   fi
+  # cp -p hands over the mode; the contents are then rebuilt in order.
+  cp -p -- "$existing" "$tmp" && : > "$tmp" &&
+    git config --file "$tmp" include.path "$include" &&
+    cat -- "$existing" >> "$tmp"
+}
 
-  if [ "$skip" != "true" ]  # "false" or empty
-  then
-    ln -s "$1" "$2"
-    success "linked $1 to $2"
+# install_gitconfig -> ~/.gitconfig as a regular file that includes
+# ~/.gitconfig.shared. A regular file already there is the user's own: it is
+# never removed or replaced, whatever was answered at a link conflict.
+# Bootstrap offers to put the include at its top and keep the rest; an
+# unattended run stops instead.
+install_gitconfig () {
+  local dst="$HOME/.gitconfig" shared="$DOTFILES_ROOT/git/gitconfig.shared.symlink" tmp answer existing=""
+  # shellcheck disable=SC2088  # Git expands this path on each machine
+  local include='~/.gitconfig.shared'
+  if ! links_to "$HOME/.gitconfig.shared" "$shared"; then
+    warn "shared Git settings were skipped; leaving $dst alone"
+    return 0
+  fi
+  if [ -f "$dst" ] && [ ! -L "$dst" ]; then
+    if git config --file "$dst" --get-all include.path | grep -Fx "$include" >/dev/null; then
+      return 0
+    fi
+    if ! is_interactive; then
+      fail "$dst exists and does not include $include. NONINTERACTIVE runs never edit an unexpected file: rerun script/bootstrap interactively, or put an [include] of $include at the top of $dst yourself."
+    fi
+    user "$dst does not include the shared Git settings. Add the include at its top and keep everything else? [y/N]"
+    IFS= read -r answer || answer=""
+    case "$answer" in
+      y|Y|yes) existing="$dst" ;;
+      *)
+        warn "left $dst alone; Git will not see the shared settings or the identity in ~/.gitconfig.local until it includes $include"
+        return 0
+        ;;
+    esac
+  elif links_to "$dst" "$DOTFILES_ROOT/git/gitconfig.symlink"; then
+    # The old managed link, even a dangling one from an earlier version of
+    # this branch, is replaced without asking. Never write through it.
+    info "migrating $dst; any previous git/gitconfig.symlink stays in place"
+  else
+    # Absent, or some other link or a directory. An "all" answer given while
+    # linking the dotfiles does not decide this one.
+    LINK_ALL=""
+    prepare_destination "$shared" "$dst"
+    if [ "$LINK_ACTION" = skip ]; then return 0; fi
+  fi
+  # Staged next to the destination and renamed over it, so a link there is
+  # replaced, not written through, and a failure leaves the original alone.
+  tmp="$(mktemp "$dst.XXXXXX")" || fail "could not stage $dst"
+  if ! gitconfig_stage "$tmp" "$include" "$existing" || ! mv -f -- "$tmp" "$dst"; then
+    rm -f -- "$tmp"
+    fail "could not install $dst"
+  fi
+  if [ -n "$existing" ]; then
+    success "added the include of $include to $dst; its own settings were kept"
+  else
+    success "configured $dst to include $include"
   fi
 }
 
+# install_dotfiles [ROOT] -> every *.symlink at depth 2 under ROOT becomes
+# ~/.<name>. The list is collected before the loop so prompts can read stdin.
+# shellcheck disable=SC2120  # ROOT is optional; ShellCheck 0.9 misses the default
 install_dotfiles () {
-  info 'installing dotfiles'
-
-  local overwrite_all=false backup_all=false skip_all=false
-
-  for src in $(find -H "$DOTFILES_ROOT" -maxdepth 2 -name '*.symlink')
-  do
-    dst="$HOME/.$(basename "${src%.*}")"
+  local root="${1:-$DOTFILES_ROOT}" src dst
+  local -a sources=()
+  info "installing dotfiles"
+  while IFS= read -r -d '' src; do
+    sources+=("$src")
+  done < <(find -H "$root" -maxdepth 2 -name '*.symlink' ! -name 'gitconfig.symlink' -print0 | LC_ALL=C sort -z)
+  if [ "${#sources[@]}" -eq 0 ]; then
+    fail "no *.symlink files found under $root"
+  fi
+  for src in "${sources[@]}"; do
+    dst="$HOME/.$(basename "${src%.symlink}")"
     link_file "$src" "$dst"
   done
 }
 
-#install_cmd_line_tools
-set_default_shell
-setup_gitconfig
-install_dotfiles
+# ---------------------------------------------------------------------------
+# main
+# ---------------------------------------------------------------------------
 
-# If we're on a Mac, let's install and setup homebrew.
-if [ "$(uname -s)" == "Darwin" ]
-then
-  info "installing dependencies"
-  if source bin/dot > /tmp/dotfiles-dot 2>&1
-  then
-    success "dependencies installed"
+main () {
+  local status="$STATUS_OK"
+  require_valid_noninteractive
+  load_localrc
+  require_valid_noninteractive
+
+  if is_interactive; then
+    install_linux_packages
+    ensure_default_shell
   else
-    fail "error installing dependencies"
+    ensure_default_shell
+    install_linux_packages
   fi
-fi
+  ensure_clt
+  # Nothing after this point needs root: drop any sudo ticket the Command
+  # Line Tools step cached so no installer bin/dot runs inherits it.
+  if [ "$(id -u)" != 0 ]; then
+    sudo -k 2>/dev/null || true
+  fi
+  setup_gitconfig
+  # shellcheck disable=SC2119  # intentionally use the self-resolved default root
+  install_dotfiles
+  install_gitconfig
 
-echo ''
-echo '  All installed!'
+  section "bin/dot"
+  "$DOTFILES_ROOT/bin/dot" || status=$?
+
+  case "$status" in
+    "$STATUS_OK") success "All installed. Open a new terminal to pick up the shell configuration." ;;
+    "$STATUS_PARTIAL") warn "bootstrap completed with warnings: an optional step failed; the retry command is above. Open a new terminal to pick up the shell configuration." ;;
+    *) fail "bin/dot failed with status $status. Fix the error above and rerun script/bootstrap." ;;
+  esac
+  DOTFILES_EXIT_REPORTED=1
+  return "$status"
+}
+
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then
+  set -euo pipefail
+  arm_exit_backstop
+  main "$@"
+fi

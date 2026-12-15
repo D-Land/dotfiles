@@ -1,1 +1,2 @@
-cd $PROJECTS/$1;
+# c PROJECT -- cd into a project under $PROJECTS; `c org/repo` works too.
+cd "$PROJECTS/$1"

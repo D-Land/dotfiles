@@ -1,17 +1,66 @@
-#!/bin/sh
-#
-# dot
-#
-# `dot` handles installation, updates, things like that. Run it periodically
-# to make sure you're on the latest and greatest.
-export ZSH=$HOME/Code/github/d-land/dotfiles
+#!/usr/bin/env bash
+# Run core installers, then macOS applications and defaults.
+# Returns 1 for a required failure, 2 for optional failures.
 
-if [ "$(uname -s)" == "Darwin" ]
-then
-  # Set OS X defaults
-  $ZSH/osx/set-defaults.sh
+DOTFILES_ROOT="$(CDPATH='' cd -- "$(dirname "${BASH_SOURCE[0]}")/.." && /bin/pwd -P)"; export DOTFILES_ROOT
 
-  # Install homebrew packages
-  $ZSH/homebrew/install.sh 2>&1
+# shellcheck source=script/log.sh
+. "$DOTFILES_ROOT/script/log.sh"
+# shellcheck source=script/lib.sh
+. "$DOTFILES_ROOT/script/lib.sh"
+
+main () {
+  local status="$STATUS_OK" rc want
+  require_valid_noninteractive
+  want="${DOTFILES_INSTALL_APPS:-}"
+  if [ -z "$want" ]; then
+    if is_interactive; then
+      want=1
+    else
+      want=0
+    fi
+  fi
+  case "$want" in
+    0|1) ;;
+    *) fail "DOTFILES_INSTALL_APPS must be 0 or 1, not '$want'" ;;
+  esac
+
+  "$DOTFILES_ROOT/script/install" || fail "script/install failed with status $?."
+
+  if is_macos; then
+    if [ "$want" = 1 ]; then
+      section "homebrew/install.sh --apps"
+      if ! "$DOTFILES_ROOT/homebrew/install.sh" --apps; then
+        warn "optional application install failed; core setup continues. Retry with: $(shell_quote "$DOTFILES_ROOT/homebrew/install.sh") --apps"
+        status="$STATUS_PARTIAL"
+      fi
+    else
+      success "applications skipped (DOTFILES_INSTALL_APPS=0)"
+    fi
+
+    section "osx/set-defaults.sh"
+    rc=0
+    "$DOTFILES_ROOT/osx/set-defaults.sh" || rc=$?
+    case "$rc" in
+      "$STATUS_OK") ;;
+      "$STATUS_PARTIAL")
+        warn "some macOS defaults failed (listed above). Retry with: $(shell_quote "$DOTFILES_ROOT/osx/set-defaults.sh")"
+        status="$STATUS_PARTIAL"
+        ;;
+      *) fail "osx/set-defaults.sh failed with status $rc." ;;
+    esac
+  fi
+
+  case "$status" in
+    "$STATUS_OK") success "dot: everything done" ;;
+    "$STATUS_PARTIAL") warn "dot: completed with warnings; retry the optional step named above" ;;
+  esac
+  exit "$status"
+}
+
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then
+  # No -e: every step's failure is aggregated into the exit status above,
+  # so there is no unchecked exit for the backstop in script/lib.sh to report.
+  set -uo pipefail
+  main "$@"
 fi
-

@@ -1,0 +1,5 @@
+# Secret scanning for script/test secrets.
+title = "dotfiles"
+
+[extend]
+useDefault = true
