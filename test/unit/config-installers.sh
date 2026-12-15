@@ -13,8 +13,8 @@ make_config_fixture () {
   cp "$DOTFILES_ROOT/ghostty/install.sh" "$root/ghostty/"
   printf 'return {}\n' > "$root/nvim/init.lua"
   printf 'font-size = 13\n' > "$root/ghostty/config"
-  # The installers self-locate with pwd -P, so report the physical path.
-  ( CDPATH='' cd -- "$root" && pwd -P )
+  # The installers self-locate with /bin/pwd -P, so report the physical path.
+  ( CDPATH='' cd -- "$root" && /bin/pwd -P )
 }
 
 unit_config_installers () {

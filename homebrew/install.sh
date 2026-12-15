@@ -2,7 +2,7 @@
 # Install Homebrew and core packages, or applications with --apps.
 # The apps pass preserves installed versions and installs Rosetta when needed.
 
-DOTFILES_ROOT="$(CDPATH='' cd -- "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"; export DOTFILES_ROOT
+DOTFILES_ROOT="$(CDPATH='' cd -- "$(dirname "${BASH_SOURCE[0]}")/.." && /bin/pwd -P)"; export DOTFILES_ROOT
 
 # shellcheck source=script/log.sh
 . "$DOTFILES_ROOT/script/log.sh"

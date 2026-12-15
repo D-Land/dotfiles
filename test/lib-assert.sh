@@ -5,7 +5,7 @@
 # scripts need nothing else sourced.
 
 # shellcheck source=script/lib.sh
-. "$(CDPATH='' cd -- "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)/script/lib.sh"
+. "$(CDPATH='' cd -- "$(dirname "${BASH_SOURCE[0]}")/.." && /bin/pwd -P)/script/lib.sh"
 
 PASS=0
 FAIL=0

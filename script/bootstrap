@@ -3,7 +3,11 @@
 # Under NONINTERACTIVE, validate the login shell before installing packages.
 # Sourcing defines functions without running setup.
 
-DOTFILES_ROOT="$(CDPATH='' cd -- "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"; export DOTFILES_ROOT
+# /bin/pwd, not the builtin, here and in every other entrypoint: it reports
+# the checkout as it is spelled on disk, however this shell reached it
+# (~/Code for ~/code on a case-insensitive volume). zsh and the links in
+# $HOME use that spelling, and the link checks compare against it.
+DOTFILES_ROOT="$(CDPATH='' cd -- "$(dirname "${BASH_SOURCE[0]}")/.." && /bin/pwd -P)"; export DOTFILES_ROOT
 
 # shellcheck source=script/log.sh
 . "$DOTFILES_ROOT/script/log.sh"
@@ -396,32 +400,74 @@ link_file () {
   success "linked $src to $dst"
 }
 
+# gitconfig_stage TMP INCLUDE [EXISTING] -> fills TMP with the include and
+# then, when EXISTING is given, that file's contents under its mode. The
+# include comes first so that everything after it overrides the shared
+# settings, as a later `git config --global` write does.
+gitconfig_stage () {
+  local tmp="$1" include="$2" existing="${3:-}"
+  if [ -z "$existing" ]; then
+    git config --file "$tmp" include.path "$include"
+    return
+  fi
+  # cp -p hands over the mode; the contents are then rebuilt in order.
+  cp -p -- "$existing" "$tmp" && : > "$tmp" &&
+    git config --file "$tmp" include.path "$include" &&
+    cat -- "$existing" >> "$tmp"
+}
+
+# install_gitconfig -> ~/.gitconfig as a regular file that includes
+# ~/.gitconfig.shared. A regular file already there is the user's own: it is
+# never removed or replaced, whatever was answered at a link conflict.
+# Bootstrap offers to put the include at its top and keep the rest; an
+# unattended run stops instead.
 install_gitconfig () {
-  local dst="$HOME/.gitconfig" shared="$DOTFILES_ROOT/git/gitconfig.shared.symlink" tmp
+  local dst="$HOME/.gitconfig" shared="$DOTFILES_ROOT/git/gitconfig.shared.symlink" tmp answer existing=""
   # shellcheck disable=SC2088  # Git expands this path on each machine
   local include='~/.gitconfig.shared'
   if ! links_to "$HOME/.gitconfig.shared" "$shared"; then
     warn "shared Git settings were skipped; leaving $dst alone"
     return 0
   fi
-  if [ -f "$dst" ] && [ ! -L "$dst" ] &&
-      git config --file "$dst" --get-all include.path | grep -Fx "$include" >/dev/null; then
-    return 0
-  fi
-  # Replace only the old managed link automatically, including a dangling
-  # link from an earlier version of this branch. Never write through it.
-  if links_to "$dst" "$DOTFILES_ROOT/git/gitconfig.symlink"; then
+  if [ -f "$dst" ] && [ ! -L "$dst" ]; then
+    if git config --file "$dst" --get-all include.path | grep -Fx "$include" >/dev/null; then
+      return 0
+    fi
+    if ! is_interactive; then
+      fail "$dst exists and does not include $include. NONINTERACTIVE runs never edit an unexpected file: rerun script/bootstrap interactively, or put an [include] of $include at the top of $dst yourself."
+    fi
+    user "$dst does not include the shared Git settings. Add the include at its top and keep everything else? [y/N]"
+    IFS= read -r answer || answer=""
+    case "$answer" in
+      y|Y|yes) existing="$dst" ;;
+      *)
+        warn "left $dst alone; Git will not see the shared settings or the identity in ~/.gitconfig.local until it includes $include"
+        return 0
+        ;;
+    esac
+  elif links_to "$dst" "$DOTFILES_ROOT/git/gitconfig.symlink"; then
+    # The old managed link, even a dangling one from an earlier version of
+    # this branch, is replaced without asking. Never write through it.
     info "migrating $dst; any previous git/gitconfig.symlink stays in place"
   else
+    # Absent, or some other link or a directory. An "all" answer given while
+    # linking the dotfiles does not decide this one.
+    LINK_ALL=""
     prepare_destination "$shared" "$dst"
     if [ "$LINK_ACTION" = skip ]; then return 0; fi
   fi
+  # Staged next to the destination and renamed over it, so a link there is
+  # replaced, not written through, and a failure leaves the original alone.
   tmp="$(mktemp "$dst.XXXXXX")" || fail "could not stage $dst"
-  if ! git config --file "$tmp" include.path "$include" || ! mv -f -- "$tmp" "$dst"; then
+  if ! gitconfig_stage "$tmp" "$include" "$existing" || ! mv -f -- "$tmp" "$dst"; then
     rm -f -- "$tmp"
     fail "could not install $dst"
   fi
-  success "configured $dst to include $include"
+  if [ -n "$existing" ]; then
+    success "added the include of $include to $dst; its own settings were kept"
+  else
+    success "configured $dst to include $include"
+  fi
 }
 
 # install_dotfiles [ROOT] -> every *.symlink at depth 2 under ROOT becomes

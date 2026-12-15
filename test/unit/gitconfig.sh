@@ -147,3 +147,60 @@ unit_gitconfig_unmanaged_file_is_protected () {
   assert_eq "global config preserved" "# mine" "$(cat "$home/.gitconfig")"
   rm -rf "$home"
 }
+
+# An existing ~/.gitconfig is the user's own. "Overwrite all", answered at
+# the ~/.gitignore conflict, never reaches it; each scenario then leaves the
+# next prompt unanswered or accepts it.
+unit_gitconfig_existing_file_is_kept () {
+  local home root out rc scenario answers
+  for scenario in file-unanswered file-accepted link-unanswered; do
+    home="$(mk_tmphome)"
+    root="$home/dot files"
+    mkdir -p "$root/git"
+    cp "$DOTFILES_ROOT/git/gitconfig.shared.symlink" "$DOTFILES_ROOT/git/gitignore.symlink" "$root/git/"
+    printf 'mine\n' > "$home/.gitignore"
+    git config --file "$home/mine" core.editor vim
+    git config --file "$home/mine" alias.mine status
+    chmod 0640 "$home/mine"
+    answers=$'O\n'
+    case "$scenario" in
+      file-accepted) answers=$'O\ny\n'; cp -p "$home/mine" "$home/.gitconfig" ;;
+      file-unanswered) cp -p "$home/mine" "$home/.gitconfig" ;;
+      link-unanswered) ln -s "$home/mine" "$home/.gitconfig" ;;
+    esac
+    rc=0
+    out="$(printf '%s' "$answers" | NONINTERACTIVE=0 GIT_AUTHORNAME="New Name" GIT_AUTHOREMAIL=new@example.org \
+      in_bootstrap "$home" gitconfig_fixture_install)" || rc=$?
+    assert_exit "$scenario: interactive setup succeeds" 0 "$rc"
+    assert_symlink "$home/.gitignore" "$root/git/gitignore.symlink"
+    assert_contains "$scenario: asked about the global config itself" "$home/.gitconfig" "$(printf '%s\n' "$out" | grep -F ' ?  ' | tail -n 1)"
+    case "$scenario" in
+      file-unanswered)
+        assert_not_symlink "$home/.gitconfig"
+        assert_runs "$scenario: global config untouched" cmp "$home/.gitconfig" "$home/mine"
+        ;;
+      link-unanswered)
+        assert_symlink "$home/.gitconfig" "$home/mine"
+        ;;
+      file-accepted)
+        assert_not_symlink "$home/.gitconfig"
+        # shellcheck disable=SC2088  # the literal tilde is what the file must say
+        assert_eq "$scenario: the include comes first" "~/.gitconfig.shared" "$(sed -n '2s/^.*= //p' "$home/.gitconfig")"
+        assert_eq "$scenario: existing settings follow unchanged" "$(cat "$home/mine")" "$(tail -n +3 "$home/.gitconfig")"
+        assert_eq "$scenario: mode kept" 640 "$(file_mode "$home/.gitconfig")"
+        assert_eq "$scenario: an existing setting beats the shared one" vim "$(HOME="$home" git config --global --includes core.editor)"
+        assert_eq "$scenario: shared settings are read" simple "$(HOME="$home" git config --global --includes push.default)"
+        assert_eq "$scenario: identity is read" new@example.org "$(HOME="$home" git config --global --includes user.email)"
+        cp -p "$home/.gitconfig" "$home/after"
+        rc=0
+        NONINTERACTIVE=1 in_bootstrap "$home" gitconfig_fixture_install >/dev/null || rc=$?
+        assert_exit "$scenario: unattended rerun succeeds" 0 "$rc"
+        assert_runs "$scenario: rerun changes nothing" cmp "$home/.gitconfig" "$home/after"
+        ;;
+    esac
+    assert_runs "$scenario: original settings file untouched" git config --file "$home/mine" alias.mine
+    assert_eq "$scenario: nothing staged or backed up is left behind" "" \
+      "$(find "$home" -maxdepth 1 -name '.gitconfig.*' ! -name .gitconfig.local ! -name .gitconfig.shared)"
+    rm -rf "$home"
+  done
+}

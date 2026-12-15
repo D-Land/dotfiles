@@ -9,7 +9,7 @@
 
 set -uo pipefail
 
-DOTFILES_ROOT="$(CDPATH='' cd -- "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"; export DOTFILES_ROOT
+DOTFILES_ROOT="$(CDPATH='' cd -- "$(dirname "${BASH_SOURCE[0]}")/.." && /bin/pwd -P)"; export DOTFILES_ROOT
 export NONINTERACTIVE=1 DOTFILES_INSTALL_APPS="${DOTFILES_INSTALL_APPS:-0}"
 
 # shellcheck source=test/lib-assert.sh

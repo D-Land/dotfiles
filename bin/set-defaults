@@ -2,6 +2,6 @@
 #
 # bin/set-defaults -- run osx/set-defaults.sh from wherever this checkout lives.
 
-DOTFILES_ROOT="$(CDPATH='' cd -- "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"; export DOTFILES_ROOT
+DOTFILES_ROOT="$(CDPATH='' cd -- "$(dirname "${BASH_SOURCE[0]}")/.." && /bin/pwd -P)"; export DOTFILES_ROOT
 
 exec "$DOTFILES_ROOT/osx/set-defaults.sh"

@@ -10,7 +10,7 @@
 
 set -uo pipefail
 
-DOTFILES_ROOT="$(CDPATH='' cd -- "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"; export DOTFILES_ROOT
+DOTFILES_ROOT="$(CDPATH='' cd -- "$(dirname "${BASH_SOURCE[0]}")/.." && /bin/pwd -P)"; export DOTFILES_ROOT
 export NONINTERACTIVE=1
 PATH="$HOME/.local/bin:$DOTFILES_ROOT/bin:$PATH"; export PATH
 

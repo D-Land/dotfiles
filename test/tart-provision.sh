@@ -6,7 +6,7 @@
 
 set -euo pipefail
 
-DOTFILES_ROOT="$(CDPATH='' cd -- "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"; export DOTFILES_ROOT
+DOTFILES_ROOT="$(CDPATH='' cd -- "$(dirname "${BASH_SOURCE[0]}")/.." && /bin/pwd -P)"; export DOTFILES_ROOT
 
 # The VM constants and ssh helpers; the Command Line Tools label lookup and
 # the Homebrew installer URL. Each file runs nothing when sourced.

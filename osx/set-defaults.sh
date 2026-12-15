@@ -2,7 +2,7 @@
 # Apply osx/*.defaults.sh in separate subshells so failures can be counted.
 # Non-Safari failures return 2 after all settings run; Safari is best-effort.
 
-DOTFILES_ROOT="$(CDPATH='' cd -- "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"; export DOTFILES_ROOT
+DOTFILES_ROOT="$(CDPATH='' cd -- "$(dirname "${BASH_SOURCE[0]}")/.." && /bin/pwd -P)"; export DOTFILES_ROOT
 
 # shellcheck source=script/log.sh
 . "$DOTFILES_ROOT/script/log.sh"

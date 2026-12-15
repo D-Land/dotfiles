@@ -128,7 +128,7 @@ unit_dot_exit_contract () {
   echo 1 > "$home/rc.homebrew--apps"
   rc=0; out="$(run_dot "$home" "$root" NONINTERACTIVE=0)" || rc=$?
   assert_exit "dot: apps failure is 2" 2 "$rc"
-  assert_contains "dot: apps retry is quoted for the spaced root" "'$(CDPATH='' cd -- "$root" && pwd -P)/homebrew/install.sh' --apps" "$out"
+  assert_contains "dot: apps retry is quoted for the spaced root" "'$(CDPATH='' cd -- "$root" && /bin/pwd -P)/homebrew/install.sh' --apps" "$out"
   assert_contains "dot: defaults still ran after apps failure" "set-defaults" "$(cat "$home/log")"
   rm -rf "$home"
   # defaults partial failure: 2
@@ -136,7 +136,7 @@ unit_dot_exit_contract () {
   echo 2 > "$home/rc.defaults"
   rc=0; out="$(run_dot "$home" "$root" NONINTERACTIVE=1)" || rc=$?
   assert_exit "dot: defaults status 2 is 2" 2 "$rc"
-  assert_contains "dot: defaults retry is quoted for the spaced root" "'$(CDPATH='' cd -- "$root" && pwd -P)/osx/set-defaults.sh'" "$out"
+  assert_contains "dot: defaults retry is quoted for the spaced root" "'$(CDPATH='' cd -- "$root" && /bin/pwd -P)/osx/set-defaults.sh'" "$out"
   rm -rf "$home"
   # core failure: 1, nothing after
   home="$(mk_tmphome)"; root="$(make_orchestration_fixture "$home")"
@@ -173,8 +173,8 @@ unit_bootstrap_exit_status_propagates () {
   fi
   root="$home/dot files"
   mkdir -p "$root/script" "$root/bin" "$root/zsh" "$root/git" "$root/linux" "$home/stubbin"
-  # bootstrap resolves its root with pwd -P, so links carry the physical path.
-  root="$(CDPATH='' cd -- "$root" && pwd -P)"
+  # bootstrap resolves its root with /bin/pwd -P, so links carry the physical path.
+  root="$(CDPATH='' cd -- "$root" && /bin/pwd -P)"
   cp "$DOTFILES_ROOT/script/bootstrap" "$DOTFILES_ROOT/script/log.sh" "$DOTFILES_ROOT/script/lib.sh" "$root/script/"
   printf '# zshrc\n' > "$root/zsh/zshrc.symlink"
   printf '# gitconfig\n' > "$root/git/gitconfig.shared.symlink"

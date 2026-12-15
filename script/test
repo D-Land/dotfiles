@@ -17,7 +17,7 @@
 
 # shellcheck disable=SC2030,SC2031  # subshells reassign DOTFILES_ROOT to the same value
 
-DOTFILES_ROOT="$(CDPATH='' cd -- "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"; export DOTFILES_ROOT
+DOTFILES_ROOT="$(CDPATH='' cd -- "$(dirname "${BASH_SOURCE[0]}")/.." && /bin/pwd -P)"; export DOTFILES_ROOT
 
 # shellcheck source=script/log.sh
 . "$DOTFILES_ROOT/script/log.sh"
@@ -218,10 +218,17 @@ cmd_unit () {
 # ---------------------------------------------------------------------------
 
 # Source the function-based entrypoints by relative path with a competing
-# directory on CDPATH. They must still resolve this checkout.
+# directory on CDPATH. They must still resolve this checkout, and resolve it
+# as it is spelled on disk when the shell reached it through another
+# spelling, which a case-insensitive volume allows.
 validate_root_resolvers () {
-  local home file out rc
+  local home file out rc respelled
   home="$(mktemp -d "${TMPDIR:-/tmp}/dotfiles-root.XXXXXX")"
+  respelled="$(printf '%s' "$DOTFILES_ROOT" | tr '[:lower:]' '[:upper:]')"
+  if [ "$respelled" = "$DOTFILES_ROOT" ] || [ ! "$respelled" -ef "$DOTFILES_ROOT" ]; then
+    respelled=""
+    t_skip "this volume is case-sensitive; the checkout has no other spelling to resolve"
+  fi
   for file in script/bootstrap script/install script/test bin/dot \
               homebrew/install.sh linux/install.sh osx/set-defaults.sh; do
     mkdir -p "$home/decoy/${file%/*}"
@@ -234,6 +241,15 @@ validate_root_resolvers () {
     )" || rc=$?
     assert_exit "$file resolves with CDPATH set" 0 "$rc"
     assert_eq "$file resolves the checkout, not the CDPATH directory" "$DOTFILES_ROOT" "$out"
+    if [ -n "$respelled" ]; then
+      # shellcheck disable=SC2016  # the probe shell expands these variables
+      out="$(
+        cd "$respelled" || exit 1
+        HOME="$home" /bin/bash -euo pipefail -c \
+          '. "$1"; printf "%s\n" "$DOTFILES_ROOT"' root-probe "$file" 2>&1
+      )" || true
+      assert_eq "$file resolves the on-disk spelling when entered as $respelled" "$DOTFILES_ROOT" "$out"
+    fi
   done
   rm -rf "$home"
 }

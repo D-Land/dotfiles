@@ -90,7 +90,8 @@ shell first, because bootstrap refuses to change it under
 
 Interactively, bootstrap prompts for a missing Git identity and asks how to
 resolve a symlink conflict (skip, overwrite, backup, each with an "all"
-form; empty input skips).
+form; empty input skips). It asks separately before adding its include to
+an existing `~/.gitconfig`.
 
 Set `NONINTERACTIVE=1` for unattended runs over SSH or in a container.
 Bootstrap does not prompt, change the login shell, launch the Command Line
@@ -105,8 +106,10 @@ passwordless sudo as a regular user. Applications are skipped unless
 `DOTFILES_INSTALL_APPS=1`.
 
 Conflicting `*.symlink` destinations, such as `~/.zshrc`, stop an unattended
-run. The Neovim, Ghostty and `~/.local/bin` link installers instead back up
-conflicts automatically. macOS defaults still run, and Dock, Finder and
+run, and so does an existing `~/.gitconfig` that lacks the include described
+under [Git, editor and terminal](#git-editor-and-terminal). The Neovim,
+Ghostty and `~/.local/bin` link installers instead back up conflicts
+automatically. macOS defaults still run, and Dock, Finder and
 SystemUIServer are restarted if running.
 
 `~/.localrc` may set the variables below; bootstrap exports whatever it
@@ -187,6 +190,10 @@ stay out of the checkout. It includes `~/.gitconfig.shared`, a link to
 `git/gitconfig.shared.symlink`. The shared file includes `~/.gitconfig.local`,
 where bootstrap fills in missing or placeholder values for `user.name`,
 `user.email` and `credential.helper`.
+
+A regular `~/.gitconfig` that already exists is kept: bootstrap offers to add
+the include at its top, so the settings in it still override the shared
+ones. No answer at a dotfile conflict, "overwrite all" included, removes it.
 
 When upgrading from the old bootstrap, keep the existing `~/.gitconfig`
 link in place and rerun bootstrap. It recovers those three settings from
