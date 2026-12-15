@@ -15,11 +15,11 @@ if OS.mac?
 
   cask "1password"
   cask "codex"
-  cask "cursor"
   cask "docker-desktop"
   cask "dropbox"
   cask "ghostty"
   cask "google-chrome"
+  cask "grok-build-app"
   cask "rectangle"
   cask "spotify"
   cask "t3-code"
