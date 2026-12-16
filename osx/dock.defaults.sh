@@ -39,9 +39,6 @@ apply defaults write com.apple.dock launchanim -bool false
 apply defaults write com.apple.dock wvous-tl-corner -int 10
 apply defaults write com.apple.dock wvous-tl-modifier -int 0
 
-# Speed up expose' animation
-apply defaults write com.apple.dock expose-animation-duration -float 0.2
-
 ## Mission Control
 # Keep Spaces in the order I put them
 apply defaults write com.apple.dock mru-spaces -bool false

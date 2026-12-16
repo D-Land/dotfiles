@@ -16,4 +16,3 @@ apply chflags nohidden "$HOME/Library"
 
 # Expand save panel by default
 apply defaults write NSGlobalDomain NSNavPanelExpandedStateForSaveMode -bool true
-apply defaults write NSGlobalDomain NSNavPanelExpandedStateForSaveMode2 -bool true
