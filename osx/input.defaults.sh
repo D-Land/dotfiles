@@ -17,9 +17,14 @@ apply defaults write com.apple.driver.AppleBluetoothMultitouch.trackpad Clicking
 apply defaults write com.apple.AppleMultitouchTrackpad Clicking -bool true
 apply defaults write NSGlobalDomain com.apple.mouse.tapBehavior -bool true
 
-# Enable 3 finger drag
+# Enable 3 finger drag. The two driver keys make the gesture work. The
+# per-host key is the one System Settings > Accessibility > Pointer Control >
+# Trackpad Options shows: without it the pane reports dragging as off while
+# the gesture works (verified on macOS 27.3 by setting it and reading the
+# pane back).
 apply defaults write com.apple.AppleMultitouchTrackpad TrackpadThreeFingerDrag -int 1
 apply defaults write com.apple.driver.AppleBluetoothMultitouch.trackpad TrackpadThreeFingerDrag -int 1
+apply defaults -currentHost write NSGlobalDomain com.apple.trackpad.threeFingerDragGesture -bool true
 
 # Disable "natural" (touchscreen-style) scrolling
 apply defaults write NSGlobalDomain com.apple.swipescrolldirection -bool false
