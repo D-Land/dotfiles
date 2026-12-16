@@ -92,7 +92,7 @@ shell_decision () {
   if [ -z "$zsh_path" ]; then
     fail "zsh is not installed. Install it (Ubuntu: sudo apt-get install -y zsh) and rerun script/bootstrap."
   fi
-  if ! printf '%s\n' "$etc_shells" | grep -qxF "$zsh_path"; then
+  if ! grep -qxF "$zsh_path" <<< "$etc_shells"; then
     fail "$zsh_path is not listed in /etc/shells. Add it (echo $zsh_path | sudo tee -a /etc/shells) and rerun script/bootstrap."
   fi
   printf 'chsh\n'

@@ -18,7 +18,7 @@ DOTFILES_ROOT="$(CDPATH='' cd -- "$(dirname "${BASH_SOURCE[0]}")/.." && /bin/pwd
 . "$DOTFILES_ROOT/homebrew/install.sh"
 
 command -v tart >/dev/null 2>&1 || fail "tart is not installed; it is in homebrew/Brewfile.apps: run homebrew/install.sh --apps (or brew install openai/tools/tart)"
-if tart list 2>/dev/null | grep -q "$VM_BASE"; then
+if grep -q "$VM_BASE" < <(tart list 2>/dev/null); then
   fail "$VM_BASE already exists; delete it first with: tart delete $VM_BASE"
 fi
 

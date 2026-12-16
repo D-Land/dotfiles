@@ -47,7 +47,7 @@ collect_bash_files () {
     case "$f" in
       *.sh) BASH_FILES+=("$f") ;;
       *)
-        if head -n 1 "$f" | grep -qE '^#!(/usr)?/bin/(env +)?(ba)?sh( |$)'; then
+        if grep -qE '^#!(/usr)?/bin/(env +)?(ba)?sh( |$)' < <(head -n 1 "$f"); then
           BASH_FILES+=("$f")
         fi
         ;;

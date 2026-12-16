@@ -71,7 +71,7 @@ check_host () {
   major="$(sw_vers -productVersion | cut -d. -f1)"
   [ "$major" -ge 13 ] || fail "the VM suite needs macOS 13 or later (this is $(sw_vers -productVersion))"
   command -v tart >/dev/null 2>&1 || fail "tart is not installed; it is in homebrew/Brewfile.apps: run $(shell_quote "$DOTFILES_ROOT/homebrew/install.sh") --apps (or brew install openai/tools/tart)"
-  if [ "$FROM_BASE" = 1 ] && ! tart list 2>/dev/null | grep -q "$VM_BASE"; then
+  if [ "$FROM_BASE" = 1 ] && ! grep -q "$VM_BASE" < <(tart list 2>/dev/null); then
     fail "base VM $VM_BASE does not exist; create it with: script/test vm-base"
   fi
 }
